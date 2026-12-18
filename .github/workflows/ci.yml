@@ -1,0 +1,56 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      # Layout check, its negative control, then the engine, desktop and updater tests.
+      - run: npm run check
+
+  windows-portable:
+    needs: source-checks
+    # GitHub-hosted Windows: the smoke test opens the packaged app's window, which needs a desktop.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Build the portable EXE (unsigned; only the release workflow signs)
+        run: npm run build:windows
+      - name: Packaged window opens and the builder reports ready
+        shell: pwsh
+        run: |
+          $v=(Get-Content package.json | ConvertFrom-Json).version
+          ./scripts/windows-smoke.ps1 -Exe "dist/Cable_Buddy_Builder_${v}_Windows_x64.exe" -ExpectedVersion $v
+      - name: Keep the unsigned candidate for checking (not a release)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cable-Buddy-Builder-Windows-x64-Candidate
+          path: dist/Cable_Buddy_Builder_*_Windows_x64.exe
+          retention-days: 14

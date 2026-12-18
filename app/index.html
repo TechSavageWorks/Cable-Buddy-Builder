@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cable Buddy Builder</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <img class="logo" src="../assets/icon.png" alt="" width="28" height="28">
+    <h1>Cable Buddy Builder</h1>
+    <span class="chip" id="version" title="Installed version"></span>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="helpBtn" type="button" title="How to use (F1)" aria-label="How to use">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.3-2.7 4.1"/><circle cx="12" cy="17.6" r="0.6" class="dot"/></svg>
+    </button>
+    <button class="icon-btn" id="themeBtn" type="button" title="Theme" aria-label="Theme">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+      <svg class="auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" class="fill"/></svg>
+    </button>
+  </header>
+
+  <aside class="update-banner" id="updateBanner" role="status" aria-live="polite" hidden>
+    <div class="update-text" id="updateText"></div>
+    <div class="update-actions" id="updateActions"></div>
+  </aside>
+
+  <main class="layout">
+    <section class="panel" id="panel" aria-label="Settings">
+      <div class="card">
+        <h2>What to print</h2>
+        <div class="row">
+          <label for="modCount">Modules <button type="button" class="tip" data-tip="One module holds 12 cables. The app numbers the strips across all of them.">?</button></label>
+          <div class="stepper" data-for="modCount"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="modCount" type="number" min="0" max="24" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+        </div>
+        <div class="row stack">
+          <span class="label">Module print side <button type="button" class="tip" data-tip="Port side down prints with no supports. Port side up gives the port face a smooth top finish and adds a thin snap-off support under the connector tongue.">?</button></span>
+          <div class="segmented" id="modOrient" role="radiogroup">
+            <button type="button" role="radio" data-value="portDown">Port side down</button>
+            <button type="button" role="radio" data-value="portUp">Port side up</button>
+          </div>
+        </div>
+        <div class="row">
+          <label for="capF">Loop end caps F <button type="button" class="tip" data-tip="Fits the tongue end of a module chain and adds a tab with a 16 mm hole for hanging it on a hook, nail or carabiner.">?</button></label>
+          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="capF" type="number" min="0" max="12" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+        </div>
+        <div class="row">
+          <label for="capM">Loop end caps M <button type="button" class="tip" data-tip="Fits the slot end of a module chain, with the same hanging tab. It prints with a thin snap-off support under its tongue.">?</button></label>
+          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="capM" type="number" min="0" max="12" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+        </div>
+        <label class="check"><input type="checkbox" id="fitTest"> Strip fit test <button type="button" class="tip" data-tip="A short pocket block and four short strips with different end gaps. Print it first, then set the strip end gap to the strip that slides in best.">?</button></label>
+      </div>
+
+      <div class="card">
+        <h2>Number strips</h2>
+        <label class="check"><input type="checkbox" id="stripsOn"> Print number strips</label>
+        <div class="row">
+          <label for="startNum">First number</label>
+          <input id="startNum" type="number" min="0" max="9999" step="1" class="num">
+        </div>
+        <div class="row">
+          <label for="prefix">Prefix <button type="button" class="tip" data-tip="Up to 3 letters or digits in front of every number, for example A for A1, A2 and so on.">?</button></label>
+          <input id="prefix" type="text" maxlength="3" class="num" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="row stack">
+          <span class="label">Numbering <button type="button" class="tip" data-tip="Odd and even: one side reads 1 3 5 7 9 11 and the other 2 4 6 8 10 12, like a patch panel. In order: one side 1 to 6, the other 7 to 12.">?</button></span>
+          <div class="segmented" id="numbering" role="radiogroup">
+            <button type="button" role="radio" data-value="oddEven">Odd and even</button>
+            <button type="button" role="radio" data-value="inOrder">In order</button>
+          </div>
+        </div>
+        <div class="row stack">
+          <span class="label">Style <button type="button" class="tip" data-tip="2 colour prints the numbers as a coloured inlay (needs an AMS or filament swaps). Engraved prints one colour with the numbers cut in.">?</button></span>
+          <div class="segmented" id="stripStyle" role="radiogroup">
+            <button type="button" role="radio" data-value="twoColour">2 colour</button>
+            <button type="button" role="radio" data-value="engraved">Engraved</button>
+          </div>
+        </div>
+        <div class="row">
+          <label for="blanks">Blank strips</label>
+          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="blanks" type="number" min="0" max="24" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+        </div>
+        <p class="hint" id="stripSummary"></p>
+      </div>
+
+      <div class="card">
+        <h2>Case</h2>
+        <div class="row">
+          <label for="lanes">Case size</label>
+          <select id="lanes">
+            <option value="0">No case</option>
+            <option value="2">2 lanes</option>
+            <option value="3">3 lanes</option>
+            <option value="4">4 lanes</option>
+            <option value="6">6 lanes</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="clasps">Clasps</label>
+          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="clasps" type="number" min="0" max="12" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+        </div>
+        <div class="row">
+          <label for="dividers">Lane dividers</label>
+          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="dividers" type="number" min="0" max="12" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+        </div>
+        <label class="check"><input type="checkbox" id="hingeTest"> Hinge test <button type="button" class="tip" data-tip="A small piece of the case hinge, to check it opens and closes before printing the full case.">?</button></label>
+      </div>
+
+      <details class="card" id="accCard" open>
+        <summary><h2>Attachments</h2><span class="changed-count" id="accCount"></span></summary>
+        <p class="group-help">The original Cable Buddy end caps and adapters. They join v1 and v2 modules alike.</p>
+        <div id="accList"></div>
+        <div class="acc-actions">
+          <button type="button" class="btn small" id="accAll">One of each</button>
+          <button type="button" class="btn small" id="accNone">None</button>
+        </div>
+      </details>
+
+      <div class="card">
+        <h2>Colours</h2>
+        <div class="row"><label for="colBody">Modules and caps</label><input type="color" id="colBody"></div>
+        <div class="row"><label for="colStrip">Strips</label><input type="color" id="colStrip"></div>
+        <div class="row"><label for="colNumbers">Numbers</label><input type="color" id="colNumbers"></div>
+        <p class="hint">These become the 3 filament slots in Bambu Studio. You can change them there too.</p>
+      </div>
+
+      <div id="paramCards"></div>
+
+      <div class="card actions-card">
+        <button type="button" class="btn" id="resetAll">Reset all to defaults</button>
+      </div>
+    </section>
+
+    <section class="stage" aria-label="Preview">
+      <div class="stage-bar">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" id="tabAssembly" aria-selected="true">Assembled</button>
+          <button type="button" role="tab" id="tabPlates" aria-selected="false">Print plates</button>
+        </div>
+        <div class="pager" id="pager" hidden>
+          <button type="button" class="icon-btn small" id="prevPlate" aria-label="Previous plate" title="Previous plate (Page Up)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <span id="plateTitle"></span>
+          <button type="button" class="icon-btn small" id="nextPlate" aria-label="Next plate" title="Next plate (Page Down)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <div class="view">
+        <canvas id="view" tabindex="0" aria-label="3D view. Drag to turn, right-drag to move, wheel to zoom, double-click to fit."></canvas>
+        <div class="busy" id="busy" hidden><span class="spinner" aria-hidden="true"></span><span id="busyText">Building</span></div>
+        <div class="view-hint">Drag to turn. Right-drag to move. Wheel to zoom. Double-click to fit.</div>
+        <nav class="plate-strip" id="plateStrip" aria-label="Plates" hidden></nav>
+      </div>
+      <div class="footer">
+        <div class="problems" id="problems" role="alert"></div>
+        <div class="summary" id="summary"></div>
+        <button type="button" class="btn primary" id="saveBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 16.5v3h15v-3"/></svg>
+          Save 3MF
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="dialog" id="dialog">
+    <form method="dialog">
+      <h2 id="dlgTitle"></h2>
+      <div class="dlg-body" id="dlgBody"></div>
+      <div class="dlg-actions" id="dlgActions"></div>
+    </form>
+  </dialog>
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+</body>
+</html>

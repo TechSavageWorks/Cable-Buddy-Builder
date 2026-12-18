@@ -1,0 +1,168 @@
+<div align="center">
+
+<img src="docs/images/logo.png" alt="Cable Buddy Builder logo" width="112">
+
+<h1>Cable Buddy Builder</h1>
+
+**Pick your Cable Buddy parts, set the fit, and save a Bambu Studio project with every plate laid out.**
+
+[![Latest release](https://img.shields.io/github/v/release/TechSavageWorks/Cable-Buddy-Builder?label=latest%20release)](https://github.com/TechSavageWorks/Cable-Buddy-Builder/releases/latest)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D6)
+![Price](https://img.shields.io/badge/price-free-2ea44f)
+![Code signed](https://img.shields.io/badge/code--signed-Azure%20Artifact%20Signing-5e43b7)
+
+[Download](#download) · [Get started](#getting-started) · [Features](#features) · [Screenshots](#screenshots) · [Updates](#updates-and-settings) · [Development](#development)
+
+<img src="docs/images/hero.png" alt="Cable Buddy Builder showing all eight print plates in a grid, with numbered plate thumbnails down the right side" width="900">
+
+</div>
+
+## Features
+
+For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wants a ready-to-slice project instead of placing parts by hand.
+
+<table>
+<tr>
+<td width="33%" valign="top"><h3>Every part</h3>Modules, number strips, loop end caps, the hinged case with clasps and dividers, and all 14 original attachments.</td>
+<td width="33%" valign="top"><h3>Your fit</h3>Print the strip fit test, then set the gap that fits your printer. Every strip and pocket follows.</td>
+<td width="33%" valign="top"><h3>Numbered strips</h3>Odd and even or in order, with a prefix, in two colours or engraved.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><h3>Plates like Bambu Studio</h3>A numbered plate list beside the 3D view, an All plates grid, and the printer's keep-clear corner shown on every plate.</td>
+<td width="33%" valign="top"><h3>One 3MF</h3>A Bambu Studio project with named plates, filament colours, flush volumes and a prime tower only where it is needed.</td>
+<td width="33%" valign="top"><h3>Works offline</h3>Everything is built on your computer. Nothing is uploaded.</td>
+</tr>
+</table>
+
+### Choose what to print
+- **Modules:** 0 to 24, printed port side down (no supports) or port side up.
+- **Number strips:** first number, an optional prefix such as `A`, odd and even or in-order numbering, two-colour or engraved style, and blank strips.
+- **Loop end caps:** F and M caps with a tab and a 16 mm hole for hanging a chain of modules.
+- **Case:** 2, 3, 4 or 6 lanes, clasps, lane dividers and a small hinge test.
+- **Attachments:** the original end caps and long end caps, link and extension adapters, the LC fibre adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once.
+
+### Set the fit
+- **Strip fit test:** a small block and test strips with their gap printed on them. Print it first.
+- **Settings by group:** Strip fit, Snap, Numbers, Loop end caps, Printing and Pocket shape (advanced). Each setting has a slider, its default and a **Reset** button.
+- **Checks as you type:** settings that cannot work together are named in the footer before you save.
+
+### Print
+- **Assembled view** of a module with its strips and caps in your colours.
+- **Print plates view** with one plate per part group, laid out clear of each other and of the keep-clear corner.
+- **Save 3MF** names the file after what is in it and offers **Open in Bambu Studio** and **Show in folder**.
+
+## Screenshots
+
+<details open>
+<summary><b>Assembled view</b></summary>
+<br>
+<img src="docs/images/assembled.png" alt="A Cable Buddy module with loop end caps and a white number strip reading 1 to 11 in the 3D view" width="900">
+</details>
+
+<details>
+<summary><b>One plate selected</b></summary>
+<br>
+<img src="docs/images/plate.png" alt="Plate 2 of 8, four modules port side down, outlined in purple and picked in the plate list on the right" width="900">
+</details>
+
+<details>
+<summary><b>All plates, dark theme</b></summary>
+<br>
+<img src="docs/images/plates-dark.png" alt="All eight print plates in a grid in the dark theme" width="900">
+</details>
+
+<details>
+<summary><b>Attachments, dark theme</b></summary>
+<br>
+<img src="docs/images/attachments-dark.png" alt="The Attachments card listing end caps, adapters, SFP and LC parts and hanger adapters with a count for each" width="900">
+</details>
+
+## Download
+
+**[Get the latest release](https://github.com/TechSavageWorks/Cable-Buddy-Builder/releases/latest)** · [All releases](https://github.com/TechSavageWorks/Cable-Buddy-Builder/releases)
+
+| File | What it is |
+| --- | --- |
+| `Cable_Buddy_Builder_<version>_Windows_x64.exe` | The app. One signed portable file; no install needed. |
+| `Cable_Buddy_Builder_<version>_Windows_x64.zip` | The same app as `Cable Buddy Builder.exe`, with a short read-me. |
+| `SHA256SUMS.txt` | Checksums for the files above. |
+| `update-manifest.json` | Used by the app's update check. You do not need to download it. |
+
+Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but print a fit test before a full set.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit.
+- [Bambu Studio](https://bambulab.com/en/download/studio) to slice the saved project.
+- A printer with a 256 by 256 mm bed. The project is set up for a Bambu Lab X1 Carbon with a 0.4 mm nozzle and PLA; Bambu Studio can switch the printer before you slice.
+- An AMS or another way to load three filaments for the two-colour strips (or choose **Engraved** strips for one colour).
+
+## Getting started
+
+1. Download `Cable_Buddy_Builder_<version>_Windows_x64.exe` from the [latest release](https://github.com/TechSavageWorks/Cable-Buddy-Builder/releases/latest).
+2. Double-click it. It opens straight into the builder.
+3. Under **What to print**, keep **Strip fit test** ticked and click **Save 3MF**.
+4. Open the file in Bambu Studio and print plate 1, **Strip fit test - print first**.
+5. Slide each test strip into the test block. Pick the one that goes in with a light push and stays put; its gap is printed on it.
+6. Open **Strip fit**, set **Strip end gap** to that number, and untick **Strip fit test**.
+7. Choose your modules, strips, case and attachments, check **Print plates**, then click **Save 3MF** and print.
+
+## How to use
+
+- **Assembled** and **Print plates** switch the 3D view. In **Print plates**, click a numbered thumbnail, click a plate in the view, or use the arrows beside the plate name. **All plates** shows the whole grid.
+- A **2 colour** badge marks the plate that needs three filaments and a prime tower.
+- The **?** next to a setting explains it. The **?** at the top right opens the built-in guide.
+- The sun and moon button switches between system, light and dark themes.
+
+| Keys | What they do |
+| --- | --- |
+| Drag / right-drag / wheel | Turn, move and zoom the 3D view |
+| Double-click or Home | Fit the view |
+| Arrow keys | Turn the view when it has focus |
+| Page Up / Page Down | Previous or next plate |
+| Ctrl+S | Save 3MF |
+| F1 | Open the guide |
+
+<details>
+<summary><b>Which way should the modules print?</b></summary>
+
+**Port side down** prints flat on the bed with no supports; this is the default. **Port side up** puts the port openings on top for the cleanest face, with snap-off supports under the tongues. Loop end cap M and two adapters always print with a thin snap-off support under the tongue.
+</details>
+
+<details>
+<summary><b>Two-colour or engraved strips</b></summary>
+
+**2 colour** prints white strips with black numbers inlaid, on their own plate with a prime tower. **Engraved** cuts the numbers into single-colour strips, which print with the modules and need no filament changes. Set the colours under **Colours**.
+</details>
+
+## Updates and settings
+
+The app checks this repository's releases when it starts and every few minutes while open. When a newer version is out, a banner shows both version numbers and a one-line summary. Nothing downloads until you click **Download**, and nothing restarts until you click **Install and restart**. **Help > Check for updates** checks straight away.
+
+| What | Where |
+| --- | --- |
+| Settings and your last choices | `%APPDATA%\Cable Buddy Builder\settings.json` |
+| Window size and position | `%APPDATA%\Cable Buddy Builder\window-state.json` |
+| Downloaded updates | `%APPDATA%\Cable Buddy Builder\updates` |
+| Saved 3MF files | The folder you pick; the app remembers the last one |
+
+## Troubleshooting
+
+- **The footer lists a problem and Save 3MF is greyed out:** the named settings cannot work together. Change one of them or click **Reset** beside it.
+- **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm.
+- **Bambu Studio asks about the printer or filaments:** keep the project's settings, or pick your own printer and filaments before slicing.
+- **Windows SmartScreen warns about the download:** check that the publisher is James Paull. The app is signed; SmartScreen may still warn while the app is new.
+
+## Development
+
+Read [AGENTS.md](AGENTS.md) and [DEVELOPMENT_HANDOFF.md](DEVELOPMENT_HANDOFF.md) first. The app is Electron with a module-worker build engine (manifold-3d, opentype.js, fflate) and a three.js view.
+
+```powershell
+npm ci
+npm start              # run the app from source
+npm run check          # layout check, its negative control, and all tests
+npm run build:windows  # unsigned portable EXE in dist\
+npm run build:3mf -- out.3mf my-settings.json   # build a project without the window
+```
+
+Releases are built, signed and published by [`.github/workflows/release.yml`](.github/workflows/release.yml); see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).

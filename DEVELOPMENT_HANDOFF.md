@@ -1,0 +1,58 @@
+# Development handoff
+
+## Current state
+- **Version:** 0.1.0, the first beta.
+- **Repository and update feed:** `TechSavageWorks/Cable-Buddy-Builder` (public source and releases). The in-app updater reads `/releases/latest` and that release's `update-manifest.json`.
+- **Branch for the first release:** `feat/first-beta`.
+- **Platform:** Windows 10 and 11, x64, one portable EXE. Electron 44.4.5, electron-builder 26.15.3, Node 22 in CI.
+
+## Commands
+```powershell
+$env:NODE_USE_SYSTEM_CA = '0'   # owner's PC only; avoids a 60-120 s wait on every node start
+npm ci
+npm start
+npm run check          # layout check, negative control, engine + desktop + updater tests
+npm run build:windows  # unsigned dist\Cable_Buddy_Builder_<v>_Windows_x64.exe
+node scripts/build-3mf.mjs out.3mf [config.json]
+node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares engine parts with the verified v2 files
+```
+
+## Where things live
+| What | Where |
+| --- | --- |
+| Settings | `%APPDATA%\Cable Buddy Builder\settings.json` (`schema` 1: `config`, `theme`, `lastFolder`) |
+| Window state | `%APPDATA%\Cable Buddy Builder\window-state.json` |
+| Update downloads, helper logs | `%APPDATA%\Cable Buddy Builder\updates` |
+| Bambu project settings | `app/engine/base/x1c-0.4-pla.json` (X1 Carbon, 0.4 mm nozzle, PLA; from the proven v2 print profile) |
+| Part meshes | `parts/base`, `parts/case`, `parts/accessories` (STL in print position, z = 0, centred) |
+
+## How a build works
+1. The UI (`app/app.mjs`) keeps one config object and sends it to the worker (`app/engine/worker.mjs`).
+2. A preview builds the assembled module and the first two strips. A full build (Print plates or Save 3MF) builds everything: modules and loop caps from `parts/base` with the tolerance settings applied, strips and numbers from `text.mjs`, the case from `parts/case`, attachments from `parts/accessories`.
+3. `layout.mjs` packs each group onto 256 mm plates clear of the keep-clear corner (18 x 28 mm plus 1.5 mm) and, for two-colour strips, the prime tower. `checkPlates` rejects overlaps and parts off the bed.
+4. `bambu.mjs` writes the 3MF: one object per part group, named plates, three filaments (body, strip, numbers) and flush volumes from Bambu's own formula.
+
+## Known limitations
+- The 3MF has been checked structurally (files, settings keys, colours, flush matrix, closed meshes, gaps) and against a Bambu-sliced reference, but this build has not yet been opened and sliced in Bambu Studio on the owner's PC, and nothing from it has been test-printed.
+- Only the X1 Carbon 0.4 mm PLA base settings ship. Other printers work by switching the printer in Bambu Studio; plates assume a 256 x 256 mm bed.
+- The v1 attachments are fixed meshes: the tolerance settings change modules, strips and loop caps, not the attachments or the case.
+- No installer: the app is one portable EXE that updates itself in place.
+
+## Verified
+| Check | Result | Code |
+| --- | --- | --- |
+| `node --test tests/` (engine 11, desktop 8, updater 20 + 1 skipped off hosted Windows) | pass | working tree before the first commit, 2026-12-18 |
+| Layout check and negative control (stray root file, over-long AGENTS.md) | pass | same |
+| Full 3MF with every part and attachment (10 plates) checked against the proven profile | pass | same |
+| Packaged portable EXE opens and reports ready (`scripts/windows-smoke.ps1`) | see CI | first CI run |
+| Signed release, hosted assets and digests | see the release run | v0.1.0 |
+
+## Approvals on record (history, not standing permission)
+- 2026-12-18: the owner asked for a Cable Buddy app of its own, in a new public repository, with code signing and full releases (push, PR, merge when green, tag and publish).
+
+## Layout and documentation exceptions
+- No emojis in the README feature tiles or download link, by the owner's standing rule; the shared standard's emoji examples are not used.
+- No `docs/agents/` rules yet; AGENTS.md is well under its size limit.
+
+## Kept branches
+- None.

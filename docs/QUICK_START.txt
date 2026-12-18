@@ -1,0 +1,14 @@
+Cable Buddy Builder - quick start
+
+1. Double-click "Cable Buddy Builder.exe". No install is needed.
+2. Keep "Strip fit test" ticked and click "Save 3MF".
+3. Open the file in Bambu Studio and print plate 1, the strip fit test.
+4. Slide each test strip into the test block. Pick the one that goes in with a
+   light push and stays put; its gap is printed on it.
+5. In the app, open "Strip fit", set "Strip end gap" to that number and untick
+   "Strip fit test".
+6. Choose your modules, strips, case and attachments, then click "Save 3MF".
+
+Press F1 in the app for the full guide.
+Settings are kept in %APPDATA%\Cable Buddy Builder.
+Source, help and new versions: https://github.com/TechSavageWorks/Cable-Buddy-Builder

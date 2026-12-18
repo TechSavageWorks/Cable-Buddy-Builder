@@ -1,0 +1,586 @@
+// The window: settings panel, live 3D preview, print plates and saving the 3MF.
+import { PARAMS, GROUPS, DEFAULTS, problems as paramProblems } from './engine/params.mjs';
+import { DEFAULT_CONFIG, normaliseConfig, stripPlan } from './engine/build.mjs';
+import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
+import { Viewer } from './viewer.mjs';
+
+const SCHEMA = 1;
+const desk = window.CableBuddyDesktop || null;
+const $ = id => document.getElementById(id);
+const App = window.CableBuddyApp = { ready: false, busy: false };
+
+let config = normaliseConfig(DEFAULT_CONFIG);
+let theme = 'system', lastFolder = '', tab = 'assembly', plateIndex = 0, showingAll = false;
+let preview = null, full = null, fullKey = '', lastSaved = '';
+
+// ---------------------------------------------------------------- engine worker
+const worker = new Worker(new URL('./engine/worker.mjs', import.meta.url), { type: 'module' });
+let nextId = 1;
+const pending = new Map();
+worker.onmessage = ({ data }) => {
+  if (data.ready) return;
+  const job = pending.get(data.id);
+  if (!job) return;
+  if (data.progress) { busyText(data.progress); return; }
+  pending.delete(data.id);
+  if (data.error) job.reject(new Error(data.error)); else job.resolve(data.result);
+};
+worker.onerror = e => showProblems([{ message: 'The geometry engine stopped: ' + (e.message || 'unknown error') + '. Restart the app.' }]);
+function run(type, cfg) {
+  const id = nextId++;
+  return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); worker.postMessage({ id, type, config: cfg }); });
+}
+
+// ---------------------------------------------------------------- busy indicator
+let busyCount = 0;
+function busyText(text) { $('busyText').textContent = text + '...'; }
+async function withBusy(text, fn) {
+  busyCount++; App.busy = true; busyText(text); $('busy').hidden = false; $('saveBtn').disabled = true;
+  try { return await fn(); }
+  finally {
+    busyCount--;
+    if (!busyCount) { App.busy = false; $('busy').hidden = true; $('saveBtn').disabled = false; }
+  }
+}
+
+// ---------------------------------------------------------------- settings controls
+const plainInputs = {
+  modCount: [c => c.modules.count, (c, v) => { c.modules.count = v; }],
+  capF: [c => c.caps.f, (c, v) => { c.caps.f = v; }],
+  capM: [c => c.caps.m, (c, v) => { c.caps.m = v; }],
+  startNum: [c => c.strips.start, (c, v) => { c.strips.start = v; }],
+  blanks: [c => c.strips.blanks, (c, v) => { c.strips.blanks = v; }],
+  clasps: [c => c.case.clasps, (c, v) => { c.case.clasps = v; }],
+  dividers: [c => c.case.dividers, (c, v) => { c.case.dividers = v; }],
+};
+const checks = {
+  fitTest: [c => c.fitTest.enabled, (c, v) => { c.fitTest.enabled = v; }],
+  stripsOn: [c => c.strips.enabled, (c, v) => { c.strips.enabled = v; }],
+  hingeTest: [c => c.case.hingeTest, (c, v) => { c.case.hingeTest = v; }],
+};
+const segments = {
+  modOrient: [c => c.modules.orientation, (c, v) => { c.modules.orientation = v; }],
+  numbering: [c => c.strips.numbering, (c, v) => { c.strips.numbering = v; }],
+  stripStyle: [c => c.strips.style, (c, v) => { c.strips.style = v; }],
+};
+const colourInputs = { colBody: 'body', colStrip: 'strip', colNumbers: 'numbers' };
+
+function edit(change, { rebuild = true } = {}) {
+  const c = structuredClone(config);
+  change(c);
+  config = normaliseConfig(c);
+  render();
+  saveSettings();
+  if (rebuild) schedulePreview(); else redrawColours();
+}
+
+function bindControls() {
+  for (const [id, [get, set]] of Object.entries(plainInputs)) {
+    const el = $(id);
+    el.addEventListener('change', () => edit(c => set(c, Number(el.value))));
+    const stepper = el.closest('.stepper');
+    if (stepper) stepper.addEventListener('click', e => {
+      const b = e.target.closest('button[data-step]');
+      if (b) edit(c => set(c, get(c) + Number(b.dataset.step)));
+    });
+  }
+  $('prefix').addEventListener('change', () => edit(c => { c.strips.prefix = $('prefix').value; }));
+  $('lanes').addEventListener('change', () => edit(c => { c.case.lanes = Number($('lanes').value); }));
+  for (const [id, [, set]] of Object.entries(checks)) $(id).addEventListener('change', () => edit(c => set(c, $(id).checked)));
+  for (const [id, [, set]] of Object.entries(segments)) {
+    const group = $(id);
+    group.addEventListener('click', e => { const b = e.target.closest('button[data-value]'); if (b) edit(c => set(c, b.dataset.value)); });
+    group.addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      const opts = [...group.querySelectorAll('button')], i = opts.findIndex(b => b.getAttribute('aria-checked') === 'true');
+      const next = opts[(i + (e.key === 'ArrowRight' ? 1 : opts.length - 1)) % opts.length];
+      next.focus(); edit(c => set(c, next.dataset.value)); e.preventDefault();
+    });
+  }
+  for (const [id, key] of Object.entries(colourInputs)) {
+    $(id).addEventListener('input', () => edit(c => { c.colours[key] = $(id).value; }, { rebuild: false }));
+  }
+  $('resetAll').addEventListener('click', async () => {
+    const ok = await dialog('Reset everything?', [p('Every part count, number setting, colour and measurement goes back to its default.')],
+      [{ label: 'Cancel' }, { label: 'Reset all', value: 'yes', kind: 'danger' }]);
+    if (ok === 'yes') edit(c => { Object.assign(c, structuredClone(DEFAULT_CONFIG)); c.params = {}; });
+  });
+}
+
+function buildAccessories() {
+  const host = $('accList');
+  for (const g of ACCESSORY_GROUPS) {
+    const h = document.createElement('div'); h.className = 'acc-group'; h.textContent = g.title;
+    h.append(' ', tipButton(g.help)); host.append(h);
+    for (const a of ACCESSORIES.filter(x => x.group === g.id)) {
+      const row = document.createElement('div'); row.className = 'row';
+      const label = document.createElement('label'); label.htmlFor = 'acc_' + a.key; label.textContent = a.name;
+      if (a.help) label.append(' ', tipButton(a.help));
+      const stepper = document.createElement('div'); stepper.className = 'stepper';
+      const minus = document.createElement('button'); minus.type = 'button'; minus.textContent = '-'; minus.setAttribute('aria-label', 'Fewer ' + a.name);
+      const input = document.createElement('input'); Object.assign(input, { type: 'number', id: 'acc_' + a.key, min: 0, max: 12, step: 1 });
+      const plus = document.createElement('button'); plus.type = 'button'; plus.textContent = '+'; plus.setAttribute('aria-label', 'More ' + a.name);
+      stepper.append(minus, input, plus); row.append(label, stepper); host.append(row);
+      const set = v => edit(c => { c.accessories = { ...c.accessories, [a.key]: v }; });
+      minus.addEventListener('click', () => set(config.accessories[a.key] - 1));
+      plus.addEventListener('click', () => set(config.accessories[a.key] + 1));
+      input.addEventListener('change', () => set(Number(input.value)));
+    }
+  }
+  $('accAll').addEventListener('click', () => edit(c => { c.accessories = Object.fromEntries(ACCESSORIES.map(a => [a.key, Math.max(1, c.accessories[a.key])])); }));
+  $('accNone').addEventListener('click', () => edit(c => { c.accessories = {}; }));
+}
+
+function buildParamCards() {
+  const host = $('paramCards');
+  for (const g of GROUPS) {
+    const card = document.createElement('details');
+    card.className = 'card'; card.dataset.group = g.id;
+    if (g.id === 'fit') card.open = true;
+    const summary = document.createElement('summary');
+    const h = document.createElement('h2'); h.textContent = g.title;
+    const count = document.createElement('span'); count.className = 'changed-count';
+    summary.append(h, count); card.append(summary);
+    const help = document.createElement('p'); help.className = 'group-help'; help.textContent = g.help; card.append(help);
+    for (const prm of PARAMS.filter(x => x.group === g.id)) card.append(paramRow(prm));
+    host.append(card);
+  }
+}
+
+function paramRow(prm) {
+  const row = document.createElement('div'); row.className = 'param'; row.dataset.key = prm.key;
+  const head = document.createElement('div'); head.className = 'param-head';
+  const label = document.createElement('label'); label.htmlFor = 'p_' + prm.key; label.textContent = prm.label;
+  if (prm.help) label.append(' ', tipButton(prm.help));
+  const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'reset'; reset.textContent = 'Reset';
+  reset.title = 'Back to ' + prm.def;
+  const input = document.createElement('input'); input.type = 'number'; input.id = 'p_' + prm.key;
+  Object.assign(input, { min: prm.min, max: prm.max, step: prm.step });
+  const unit = document.createElement('span'); unit.className = 'unit'; unit.textContent = /Slope/.test(prm.key) ? '' : 'mm';
+  head.append(label, reset, input, unit);
+  const range = document.createElement('input'); range.type = 'range';
+  Object.assign(range, { min: prm.min, max: prm.max, step: prm.step }); range.setAttribute('aria-label', prm.label);
+  const def = document.createElement('div'); def.className = 'default';
+  def.textContent = 'Default ' + prm.def + (unit.textContent ? ' mm' : '') + '. Range ' + prm.min + ' to ' + prm.max + '.';
+  row.append(head, range, def);
+  const set = v => edit(c => { c.params = { ...c.params, [prm.key]: v }; });
+  input.addEventListener('change', () => set(Number(input.value)));
+  range.addEventListener('input', () => { input.value = range.value; });
+  range.addEventListener('change', () => set(Number(range.value)));
+  reset.addEventListener('click', () => set(prm.def));
+  return row;
+}
+
+function tipButton(text) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'tip'; b.textContent = '?';
+  b.dataset.tip = text; b.setAttribute('aria-label', text);
+  return b;
+}
+
+function render() {
+  for (const [id, [get]] of Object.entries(plainInputs)) $(id).value = get(config);
+  $('prefix').value = config.strips.prefix;
+  $('lanes').value = String(config.case.lanes);
+  for (const [id, [get]] of Object.entries(checks)) $(id).checked = get(config);
+  for (const [id, [get]] of Object.entries(segments)) {
+    for (const b of $(id).querySelectorAll('button')) {
+      const on = b.dataset.value === get(config);
+      b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1;
+    }
+  }
+  for (const [id, key] of Object.entries(colourInputs)) $(id).value = config.colours[key].toLowerCase();
+  const stripControls = ['startNum', 'prefix', 'blanks'].map($).concat([...$('numbering').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
+  for (const el of stripControls) el.disabled = !config.strips.enabled;
+
+  const bad = new Set(paramProblems(config.params).map(x => x.key));
+  for (const g of GROUPS) {
+    let changed = 0;
+    for (const prm of PARAMS.filter(x => x.group === g.id)) {
+      const v = config.params[prm.key], row = document.querySelector('.param[data-key="' + prm.key + '"]');
+      const isChanged = Math.abs(v - DEFAULTS[prm.key]) > 1e-9;
+      changed += isChanged;
+      row.classList.toggle('changed', isChanged); row.classList.toggle('bad', bad.has(prm.key));
+      row.querySelector('input[type=number]').value = round(v);
+      row.querySelector('input[type=range]').value = v;
+    }
+    document.querySelector('details[data-group="' + g.id + '"] .changed-count').textContent = changed ? changed + ' changed' : '';
+  }
+
+  let accTotal = 0;
+  for (const a of ACCESSORIES) { $('acc_' + a.key).value = config.accessories[a.key]; accTotal += config.accessories[a.key]; }
+  $('accCount').textContent = accTotal ? accTotal + ' chosen' : '';
+  const plan = stripPlan(config), labelled = plan.filter(s => s.labels);
+  $('stripSummary').textContent = !config.strips.enabled ? 'No number strips.'
+    : !plan.length ? 'Add modules to number their ports.'
+    : plan.length + ' strip' + (plan.length > 1 ? 's' : '') + (labelled.length ? ': ' + labelled.slice(0, 4).map(s => s.name.replace('Strip ', '')).join(', ') + (labelled.length > 4 ? ' and ' + (labelled.length - 4) + ' more' : '') : '') + '.';
+  renderSummary();
+}
+
+const round = v => Math.round(v * 1000) / 1000;
+
+function partCounts() {
+  const c = config, plan = stripPlan(c), out = [];
+  if (c.fitTest.enabled) out.push('fit test');
+  if (c.modules.count) out.push(c.modules.count + ' module' + (c.modules.count > 1 ? 's' : ''));
+  if (plan.length) out.push(plan.length + ' strip' + (plan.length > 1 ? 's' : ''));
+  const caps = c.caps.f + c.caps.m;
+  if (caps) out.push(caps + ' end cap' + (caps > 1 ? 's' : ''));
+  if (c.case.lanes) out.push(c.case.lanes + '-lane case');
+  if (c.case.clasps) out.push(c.case.clasps + ' clasp' + (c.case.clasps > 1 ? 's' : ''));
+  if (c.case.dividers) out.push(c.case.dividers + ' divider' + (c.case.dividers > 1 ? 's' : ''));
+  if (c.case.hingeTest) out.push('hinge test');
+  const acc = ACCESSORIES.reduce((n, a) => n + c.accessories[a.key], 0);
+  if (acc) out.push(acc + ' attachment' + (acc > 1 ? 's' : ''));
+  return out;
+}
+
+function renderSummary() {
+  const parts = partCounts();
+  let text = parts.length ? 'Printing ' + parts.join(', ') + '.' : 'Nothing chosen to print yet.';
+  if (full && fullKey === key()) text += ' ' + full.plates.length + ' plate' + (full.plates.length > 1 ? 's' : '') + ' ready.';
+  $('summary').textContent = text;
+}
+
+// ---------------------------------------------------------------- problems
+function showProblems(list) {
+  const box = $('problems');
+  box.replaceChildren();
+  if (!list?.length) { box.classList.remove('show'); return; }
+  const ul = document.createElement('ul');
+  for (const x of list) { const li = document.createElement('li'); li.textContent = x.message; ul.append(li); }
+  box.append(ul); box.classList.add('show');
+}
+
+// ---------------------------------------------------------------- preview and plates
+let viewer = null, previewTimer = 0, previewSeq = 0;
+const key = () => JSON.stringify(config);
+
+function schedulePreview() {
+  if (tab === 'plates') $('plateStrip').hidden = true;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => refresh(), 350);
+}
+
+async function refresh() {
+  const errs = paramProblems(config.params);
+  showProblems(errs);
+  if (errs.length) return;
+  if (tab === 'plates') return showPlates();
+  const seq = ++previewSeq, cfg = config;
+  try {
+    const r = await withBusy('Building the preview', () => run('preview', cfg));
+    if (seq !== previewSeq) return;
+    if (!r.ok) { showProblems(r.problems); return; }
+    preview = r; drawAssembly();
+  } catch (error) { showProblems([{ message: error.message }]); }
+}
+
+function drawAssembly() {
+  if (!preview || !viewer) return;
+  const keys = Object.keys(preview.parts).filter(k => k.startsWith('strip:')).map(k => k.slice(6));
+  viewer.showAssembly(preview.parts, config.colours, {
+    module: true, capF: true, capM: true,
+    strips: [keys[0] || null, keys[1] || keys[0] || null],
+    twoColour: config.strips.style === 'twoColour',
+  });
+}
+
+function redrawColours() {
+  if (tab === 'assembly') drawAssembly();
+  else if (full && fullKey === stripColours(key())) drawPlate();
+}
+// Colours do not change the geometry, so a built project stays valid when only colours change.
+const stripColours = k => { const c = JSON.parse(k); delete c.colours; return JSON.stringify(c); };
+
+async function ensureFull() {
+  const k = stripColours(key());
+  if (full && fullKey === k) return full;
+  const cfg = config;
+  const r = await withBusy('Building the print plates', () => run('full', cfg));
+  if (!r.ok) { showProblems(r.problems); return null; }
+  if (stripColours(JSON.stringify(cfg)) !== stripColours(key())) return null; // settings changed while building
+  full = r; fullKey = k; plateIndex = Math.min(plateIndex, r.plates.length - 1);
+  renderSummary();
+  return r;
+}
+
+async function showPlates() {
+  try {
+    const r = await ensureFull();
+    if (r && tab === 'plates') drawPlate();
+  } catch (error) { showProblems([{ message: error.message }]); }
+}
+
+// Every plate in the 3D view, as in Bambu Studio, and a numbered thumbnail for each down the right side.
+function drawPlate() {
+  if (!full || !viewer) return;
+  const thumbs = viewer.showPlates(full.plates, config.colours, plateIndex);
+  const strip = $('plateStrip');
+  const all = document.createElement('button');
+  all.type = 'button'; all.className = 'plate-tile all'; all.textContent = 'All plates'; all.title = 'Show every plate';
+  all.addEventListener('click', () => { showingAll = true; viewer.showAllPlates(); markStrip(); });
+  const tiles = full.plates.map((pl, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'plate-tile'; b.dataset.index = i;
+    b.title = 'Plate ' + (i + 1) + ': ' + pl.title + ' (' + pl.entries.length + ' part' + (pl.entries.length > 1 ? 's' : '') + ')';
+    b.setAttribute('aria-label', b.title);
+    const img = document.createElement('img'); img.src = thumbs[i]; img.alt = '';
+    const num = document.createElement('span'); num.className = 'num'; num.textContent = i + 1;
+    b.append(img, num);
+    if (pl.multiColour) { const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = '2 colour'; b.append(badge); }
+    b.addEventListener('click', () => selectPlate(i));
+    return b;
+  });
+  strip.replaceChildren(all, ...tiles);
+  strip.hidden = false;
+  if (showingAll) viewer.showAllPlates(); // a redraw (theme, colours, new settings) keeps the All plates view
+  markStrip();
+}
+
+function selectPlate(i) {
+  if (!full) return;
+  plateIndex = Math.max(0, Math.min(full.plates.length - 1, i));
+  showingAll = false;
+  viewer.selectPlate(plateIndex);
+  markStrip();
+}
+
+function markStrip() {
+  if (!full) return;
+  const n = full.plates.length, pl = full.plates[plateIndex];
+  $('plateTitle').textContent = showingAll ? 'All ' + n + ' plates' : 'Plate ' + (plateIndex + 1) + ' of ' + n + ': ' + pl.title;
+  $('prevPlate').disabled = !showingAll && plateIndex === 0; $('nextPlate').disabled = !showingAll && plateIndex === n - 1;
+  for (const t of $('plateStrip').querySelectorAll('.plate-tile')) {
+    const on = t.classList.contains('all') ? showingAll : !showingAll && Number(t.dataset.index) === plateIndex;
+    t.setAttribute('aria-current', String(on));
+    if (on && !t.classList.contains('all')) t.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function setTab(next) {
+  tab = next;
+  $('tabAssembly').setAttribute('aria-selected', String(tab === 'assembly'));
+  $('tabPlates').setAttribute('aria-selected', String(tab === 'plates'));
+  $('pager').hidden = tab !== 'plates';
+  $('plateStrip').hidden = tab !== 'plates' || !full;
+  if (tab === 'assembly') { if (preview) drawAssembly(); else refresh(); }
+  else showPlates();
+}
+
+// ---------------------------------------------------------------- saving
+async function save() {
+  if (paramProblems(config.params).length) { showProblems(paramProblems(config.params)); return; }
+  try {
+    const r = await ensureFull();
+    if (!r) return;
+    // Colours only change the project settings, so a fresh project is written when they differ.
+    const project = r.config && JSON.stringify(r.config.colours) === JSON.stringify(config.colours) ? r : await withBusy('Writing the 3MF', () => run('full', config));
+    if (!project.ok) { showProblems(project.problems); return; }
+    const name = 'Cable Buddy - ' + (partCounts().join(', ') || 'parts') + '.3mf';
+    if (!desk) { downloadInBrowser(name, project.bytes); return; }
+    const res = await desk.saveFile(name.length > 120 ? 'Cable Buddy.3mf' : name, project.bytes, lastFolder);
+    if (!res?.saved) return;
+    lastFolder = res.folder; lastSaved = res.path; saveSettings();
+    savedDialog(res.path, project);
+  } catch (error) {
+    dialog('The 3MF was not saved', [p(error.message || String(error))], [{ label: 'Close', kind: 'primary' }]);
+  }
+}
+
+function downloadInBrowser(name, bytes) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'model/3mf' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function savedDialog(file, project) {
+  const list = document.createElement('ol'); list.className = 'plate-list';
+  for (const s of project.summary) { const li = document.createElement('li'); li.textContent = s.title + ' (' + s.parts.length + ')'; list.append(li); }
+  const body = [p('Open it in Bambu Studio, check each plate, then slice and print. Print the fit test plate first if you have not chosen your strip end gap yet.'), copyLine(file), list];
+  const choice = await dialog('Saved the print project', body, [
+    { label: 'Show in folder', value: 'folder' }, { label: 'Close', value: 'close' }, { label: 'Open in Bambu Studio', value: 'open', kind: 'primary' },
+  ]);
+  if (choice === 'folder') desk.showFile(file);
+  if (choice === 'open') {
+    const err = await desk.openFile(file);
+    if (err) dialog('Could not open the project', [p(err), p('Open Bambu Studio and use File, then Open Project, to open it.'), copyLine(file)], [{ label: 'Close', kind: 'primary' }]);
+  }
+}
+
+// ---------------------------------------------------------------- dialogs
+function p(text) { const el = document.createElement('p'); el.textContent = text; return el; }
+function copyLine(text) {
+  const el = document.createElement('div'); el.className = 'copy'; el.title = 'Click to copy';
+  const span = document.createElement('span'); span.textContent = text;
+  const done = document.createElement('em');
+  el.append(span, done);
+  el.addEventListener('click', async () => {
+    for (let i = 0; i < 3; i++) {
+      try { await navigator.clipboard.writeText(text); done.textContent = 'Copied'; setTimeout(() => { done.textContent = ''; }, 1500); return; }
+      catch { await new Promise(r => setTimeout(r, 150)); }
+    }
+    done.textContent = 'Copy failed';
+  });
+  return el;
+}
+function dialog(title, body, buttons) {
+  const dlg = $('dialog');
+  $('dlgTitle').textContent = title;
+  $('dlgBody').replaceChildren(...body);
+  $('dlgActions').replaceChildren(...buttons.map(b => {
+    const el = document.createElement('button');
+    el.value = b.value || 'close'; el.textContent = b.label;
+    el.className = 'btn' + (b.kind ? ' ' + b.kind : '');
+    return el;
+  }));
+  return new Promise(resolve => {
+    dlg.addEventListener('close', () => resolve(dlg.returnValue), { once: true });
+    dlg.returnValue = '';
+    dlg.showModal();
+    const primary = dlg.querySelector('.btn.primary') || dlg.querySelector('.btn:last-child');
+    primary?.focus();
+  });
+}
+
+function helpDialog() {
+  const steps = document.createElement('ol');
+  for (const t of [
+    'Choose what to print on the left: how many modules, the number strips, loop end caps and the case.',
+    'Print the strip fit test first. Each test strip has its end gap printed on it. Slide each one into the test block and pick the one that goes in with a light push and stays put.',
+    'Open Strip fit and set Strip end gap to that number. Turn the fit test off.',
+    'Look over the Assembled view, then Print plates. Pick a plate from the numbered list on the right, or click it in the view. The red corner on each plate is the area Bambu printers keep clear.',
+    'Click Save 3MF. Open the file in Bambu Studio, check the filaments for each plate, then slice and print.',
+  ]) { const li = document.createElement('li'); li.textContent = t; steps.append(li); }
+  const keys = document.createElement('ul');
+  for (const t of ['Drag in the 3D view to turn it, right-drag to move it, use the wheel to zoom.', 'Double-click or press Home to fit the view. Arrow keys turn it when it has focus.', 'Page Up and Page Down step through the plates.', 'Ctrl+S saves the 3MF. F1 opens this guide.']) {
+    const li = document.createElement('li'); li.textContent = t; keys.append(li);
+  }
+  const body = [steps, p('In the 3D view'), keys, p('Your choices are saved automatically and come back next time.')];
+  dialog('How to use Cable Buddy Builder', body, [{ label: 'Close', kind: 'primary' }]);
+}
+
+// ---------------------------------------------------------------- tooltips
+function bindTooltips() {
+  const tip = $('tooltip');
+  const show = el => {
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.top = (r.bottom + h + 12 > window.innerHeight ? r.top - h - 8 : r.bottom + 8) + 'px';
+  };
+  const hide = () => { tip.hidden = true; };
+  document.addEventListener('mouseover', e => { const el = e.target.closest('[data-tip]'); if (el) show(el); });
+  document.addEventListener('mouseout', e => { if (e.target.closest('[data-tip]')) hide(); });
+  document.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); if (el) show(el); else hide(); });
+  document.addEventListener('click', e => { if (e.target.closest('.tip')) e.preventDefault(); });
+  document.addEventListener('scroll', hide, true);
+}
+
+// ---------------------------------------------------------------- theme
+const THEMES = ['system', 'light', 'dark'];
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  $('themeBtn').title = 'Theme: ' + theme[0].toUpperCase() + theme.slice(1) + ' (click to change)';
+  viewer?.refreshTheme();
+  if (tab === 'plates') drawPlate();
+}
+
+// ---------------------------------------------------------------- remembered settings
+let saveTimer = 0;
+function saveSettings() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const value = { schema: SCHEMA, config, theme, lastFolder };
+    if (desk) desk.saveSettings(value).catch(() => {});
+    else try { localStorage.setItem('cbb-settings', JSON.stringify(value)); } catch { /* private mode */ }
+  }, 300);
+}
+async function loadSettings() {
+  let s = null;
+  try { s = desk ? await desk.loadSettings() : JSON.parse(localStorage.getItem('cbb-settings') || 'null'); } catch { s = null; }
+  if (!s || typeof s !== 'object') return;
+  if (s.config) config = normaliseConfig(s.config);
+  if (THEMES.includes(s.theme)) theme = s.theme;
+  if (typeof s.lastFolder === 'string') lastFolder = s.lastFolder;
+}
+
+// ---------------------------------------------------------------- updates
+function bindUpdates() {
+  if (!desk?.onUpdateStatus) return;
+  const banner = $('updateBanner'), text = $('updateText'), actions = $('updateActions');
+  const show = t => { text.textContent = t; banner.hidden = false; };
+  const button = (label, action, kind = '') => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (kind ? ' ' + kind : ''); b.textContent = label;
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await action(); } catch (error) { show(String(error?.message || error).slice(0, 240)); } finally { b.disabled = false; }
+    };
+    return b;
+  };
+  const dismiss = () => button('Dismiss', () => { banner.hidden = true; });
+  const offer = info => {
+    if (!info?.available) return;
+    if (info.readMore) actions.append(button('Release notes', () => desk.openReleaseInfo(info.readMore)));
+    actions.append(button('Download', () => desk.downloadUpdate(), 'primary'));
+  };
+  const install = () => button('Install and restart', async () => {
+    const ok = await dialog('Install the update?', [p('Cable Buddy Builder closes and opens again on the new version. Your settings are kept. Save any 3MF you still need first.')],
+      [{ label: 'Cancel' }, { label: 'Install and restart', value: 'yes', kind: 'primary' }]);
+    if (ok === 'yes') await desk.installUpdate();
+  }, 'primary');
+  function render(s) {
+    if (!s || (s.state === 'checking' && !s.manual)) return;
+    actions.replaceChildren();
+    if (s.state === 'checking') show('Checking for updates...');
+    else if (s.state === 'available') {
+      show('Installed ' + s.info.installedVersion + '. New version ' + s.info.latestVersion + (s.info.notes?.[0] ? ': ' + s.info.notes[0] : '.'));
+      offer(s.info);
+    } else if (s.state === 'downloading') show('Downloading and checking the update: ' + s.percent + '%');
+    else if (s.state === 'downloaded') { show('Version ' + s.version + ' is downloaded and checked.'); actions.append(install()); }
+    else if (s.state === 'installing') show('Getting the update ready...');
+    else if (s.state === 'install-error') { show(s.message); if (s.retry) actions.append(install()); }
+    else if (s.state === 'download-error') { show('The download failed: ' + s.message); offer(s.info); }
+    else if (s.state === 'error') { show(s.message + '. Could not tell whether an update is out.'); offer(s.cachedInfo); }
+    else if (s.state === 'cooldown') { show('Checked a moment ago.' + (s.retryAfter ? ' Try again after ' + new Date(s.retryAfter).toLocaleTimeString() + '.' : '')); offer(s.cachedInfo); }
+    else if (s.state === 'current') { if (s.manual) show('Cable Buddy Builder ' + s.info.installedVersion + ' is up to date.'); else { banner.hidden = true; return; } }
+    else if (s.state === 'installed') show('Updated to version ' + s.version + '.');
+    else return;
+    if (!['downloading', 'installing'].includes(s.state)) actions.append(dismiss());
+  }
+  desk.onUpdateStatus(render);
+  desk.getUpdateStatus().then(render).catch(() => {});
+}
+
+// ---------------------------------------------------------------- start
+async function start() {
+  await loadSettings();
+  applyTheme();
+  buildAccessories();
+  buildParamCards();
+  bindControls();
+  bindTooltips();
+  bindUpdates();
+  render();
+  viewer = new Viewer($('view'));
+  viewer.onPick = i => { if (tab === 'plates') selectPlate(i); };
+  $('themeBtn').addEventListener('click', () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; applyTheme(); saveSettings(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'system') applyTheme(); });
+  $('helpBtn').addEventListener('click', helpDialog);
+  $('tabAssembly').addEventListener('click', () => setTab('assembly'));
+  $('tabPlates').addEventListener('click', () => setTab('plates'));
+  $('prevPlate').addEventListener('click', () => selectPlate(showingAll ? plateIndex : plateIndex - 1));
+  $('nextPlate').addEventListener('click', () => selectPlate(showingAll ? plateIndex : plateIndex + 1));
+  $('saveBtn').addEventListener('click', save);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'F1') { e.preventDefault(); helpDialog(); }
+    if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!App.busy) save(); }
+    if (tab === 'plates' && full && (e.key === 'PageUp' || e.key === 'PageDown') && !e.target.closest('input, select')) {
+      e.preventDefault(); selectPlate(plateIndex + (e.key === 'PageDown' ? 1 : -1));
+    }
+  });
+  if (desk) desk.appInfo().then(i => { $('version').textContent = 'v' + i.version + (i.packaged ? '' : ' dev'); }).catch(() => {});
+  else $('version').textContent = 'browser';
+  await refresh();
+  App.ready = true;
+}
+
+start().catch(error => showProblems([{ message: 'The app could not start: ' + error.message }]));

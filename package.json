@@ -1,0 +1,74 @@
+{
+  "name": "cable-buddy-builder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pick Cable Buddy parts, set the fit tolerances and get a print-ready Bambu Studio 3MF with every plate laid out.",
+  "author": "TechSavage3D",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "main": "app/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/engine.test.mjs tests/desktop.test.cjs tests/update.test.cjs",
+    "check": "node scripts/check-layout.cjs && node scripts/negative-control.cjs && npm test",
+    "build:windows": "electron-builder --win portable --x64 --publish never",
+    "build:3mf": "node scripts/build-3mf.mjs"
+  },
+  "dependencies": {
+    "fflate": "0.8.4",
+    "manifold-3d": "4.0.0",
+    "opentype.js": "2.0.2",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "electron": "44.4.5",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "com.techsavage3d.cablebuddybuilder",
+    "productName": "Cable Buddy Builder",
+    "asar": true,
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "app/**/*",
+      "parts/**/*",
+      "assets/icon.png",
+      "assets/icon.ico",
+      "package.json",
+      "!node_modules/three/examples/**",
+      "!node_modules/three/src/**",
+      "!node_modules/three/build/three.cjs",
+      "!node_modules/three/build/*.min.js",
+      "!node_modules/three/build/three.webgpu*",
+      "!node_modules/three/build/three.tsl*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
+      "signtoolOptions": {
+        "sign": "./scripts/sign-windows.cjs",
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      }
+    },
+    "portable": {
+      "artifactName": "Cable_Buddy_Builder_${version}_Windows_${arch}.exe",
+      "requestExecutionLevel": "user"
+    },
+    "publish": null,
+    "copyright": "Copyright (c) 2026 TechSavage3D"
+  }
+}

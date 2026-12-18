@@ -1,0 +1,28 @@
+'use strict';
+// electron-builder calls this for every Windows executable it makes: the app inside the portable package and the
+// portable EXE itself. In the release workflow (CBB_SIGN=1) each one is signed with Azure Artifact Signing and its
+// signature must then be Valid, or the build stops. Anywhere else (local and CI builds) it leaves files unsigned.
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+module.exports = async function sign(config) {
+  const file = config.path;
+  if (process.env.CBB_SIGN !== '1') {
+    console.log('  unsigned build (CBB_SIGN is not 1): ' + path.basename(file));
+    return;
+  }
+  for (const name of ['SIGN_ENDPOINT', 'SIGN_ACCOUNT', 'SIGN_PROFILE']) if (!process.env[name]) throw new Error(name + ' is not set');
+  execFileSync('sign', ['code', 'trusted-signing', file,
+    '--trusted-signing-endpoint', process.env.SIGN_ENDPOINT,
+    '--trusted-signing-account', process.env.SIGN_ACCOUNT,
+    '--trusted-signing-certificate-profile', process.env.SIGN_PROFILE,
+    '--description', 'Cable Buddy Builder', '--description-url', 'https://github.com/TechSavageWorks/Cable-Buddy-Builder'], { stdio: 'inherit' });
+  const status = execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+    '$s = Get-AuthenticodeSignature -LiteralPath $env:CBB_SIGNED_FILE; "$($s.Status)|$($s.SignerCertificate.Subject)"'],
+  { env: { ...process.env, CBB_SIGNED_FILE: file }, encoding: 'utf8' }).trim();
+  console.log('  signature of ' + path.basename(file) + ': ' + status);
+  if (!status.startsWith('Valid|')) throw new Error('The signature of ' + file + ' is not valid: ' + status);
+  fs.mkdirSync('dist', { recursive: true });
+  fs.appendFileSync(path.join('dist', 'signed-files.txt'), path.basename(file) + '\n');
+};

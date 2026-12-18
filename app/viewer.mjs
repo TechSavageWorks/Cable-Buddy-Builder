@@ -1,0 +1,257 @@
+// 3D view: the assembled module, or every print plate side by side as in Bambu Studio's Prepare view.
+// Drag to turn, right-drag to move, wheel to zoom, double-click to fit. Draws only when something changes.
+import * as THREE from '../node_modules/three/build/three.module.js';
+import { columns } from './engine/bambu.mjs';
+
+const ZC = -4.55;
+const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
+// Plates sit in Bambu Studio's grid: 1.2 bed widths apart, in rows of columns(n) plates.
+
+function addLights(scene) {
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(-1, -2, 3); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(2, 1.5, 1); scene.add(rim);
+}
+
+export class Viewer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.scene = new THREE.Scene(); addLights(this.scene);
+    this.camera = new THREE.PerspectiveCamera(35, 1, 1, 50000);
+    this.camera.up.set(0, 0, 1);
+    this.group = new THREE.Group(); this.scene.add(this.group);
+    this.target = new THREE.Vector3(); this.dist = 300; this.theta = -2.2; this.phi = 1.0;
+    this.home = null; this.dirty = true; this.plates = null; this.onPick = null;
+    this.raycaster = new THREE.Raycaster();
+    this.bindControls();
+    new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
+    this.resize();
+    const loop = () => { if (this.dirty) { this.dirty = false; this.place(); this.renderer.render(this.scene, this.camera); } requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+
+  resize() {
+    const el = this.canvas.parentElement, w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.dirty = true;
+  }
+
+  place() {
+    const s = Math.sin(this.phi);
+    this.camera.position.set(this.target.x + this.dist * s * Math.cos(this.theta), this.target.y + this.dist * s * Math.sin(this.theta), this.target.z + this.dist * Math.cos(this.phi));
+    this.camera.lookAt(this.target);
+  }
+
+  bindControls() {
+    let drag = null;
+    const c = this.canvas;
+    c.addEventListener('contextmenu', e => e.preventDefault());
+    c.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, pan: e.button !== 0 || e.shiftKey }; c.setPointerCapture(e.pointerId); });
+    c.addEventListener('pointerup', e => {
+      const click = drag && !drag.pan && Math.abs(e.clientX - drag.x0) + Math.abs(e.clientY - drag.y0) < 4;
+      drag = null; c.releasePointerCapture(e.pointerId);
+      if (click) this.pick(e);
+    });
+    c.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+      if (drag.pan) {
+        const k = this.dist * 0.0016, right = new THREE.Vector3(), up = new THREE.Vector3();
+        this.camera.matrix.extractBasis(right, up, new THREE.Vector3());
+        this.target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
+      } else {
+        this.theta -= dx * 0.008; this.phi = Math.min(Math.PI - 0.05, Math.max(0.05, this.phi - dy * 0.008));
+      }
+      this.dirty = true;
+    });
+    c.addEventListener('wheel', e => { e.preventDefault(); this.dist = Math.min(20000, Math.max(20, this.dist * Math.exp(e.deltaY * 0.001))); this.dirty = true; }, { passive: false });
+    c.addEventListener('dblclick', () => this.fit());
+    c.addEventListener('keydown', e => {
+      const step = 0.12;
+      if (e.key === 'ArrowLeft') this.theta += step; else if (e.key === 'ArrowRight') this.theta -= step;
+      else if (e.key === 'ArrowUp') this.phi = Math.max(0.05, this.phi - step); else if (e.key === 'ArrowDown') this.phi = Math.min(Math.PI - 0.05, this.phi + step);
+      else if (e.key === '+' || e.key === '=') this.dist *= 0.85; else if (e.key === '-') this.dist /= 0.85;
+      else if (e.key === 'Home') this.fit(); else return;
+      e.preventDefault(); this.dirty = true;
+    });
+  }
+
+  // A click on a plate (its bed, label or parts) selects it.
+  pick(e) {
+    if (!this.plates || !this.onPick) return;
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hit = this.raycaster.intersectObjects(this.plates.map(p => p.group), true)[0];
+    if (!hit) return;
+    let o = hit.object;
+    while (o && o.userData.plate === undefined) o = o.parent;
+    if (o) this.onPick(o.userData.plate);
+  }
+
+  clear() {
+    for (const o of [...this.group.children]) { this.group.remove(o); dispose(o); }
+    this.plates = null;
+  }
+
+  meshObject(mesh, colour, { matrix = null } = {}) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(mesh.positions), 3));
+    g.setIndex(new THREE.BufferAttribute(Uint32Array.from(mesh.indices), 1));
+    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(colour), roughness: 0.62, metalness: 0.02, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const o = new THREE.Mesh(g, m);
+    if (matrix) { o.matrixAutoUpdate = false; o.matrix.copy(matrix); }
+    return o;
+  }
+
+  // parts: the engine's preview parts (design frame). show: { strips: [keyPlus, keyMinus], twoColour, capF, capM, module }
+  showAssembly(parts, colours, show) {
+    this.clear();
+    const add = (mesh, colour, matrix) => mesh && this.group.add(this.meshObject(mesh, colour, { matrix }));
+    if (show.module && parts.module) add(parts.module, colours.body);
+    // The -Y pocket takes the same strip turned over: 180 degrees about X through y -3, z -4.55.
+    const flip = new THREE.Matrix4().set(1, 0, 0, 0, 0, -1, 0, -6, 0, 0, -1, 2 * ZC, 0, 0, 0, 1);
+    show.strips.forEach((key, i) => {
+      const s = key && parts['strip:' + key];
+      if (!s) return;
+      add(s.body, colours.strip, i ? flip : null);
+      if (show.twoColour && s.numbers) add(s.numbers, colours.numbers, i ? flip : null);
+    });
+    if (show.capF && parts.capF) add(parts.capF, colours.body);
+    if (show.capM && parts.capM) add(parts.capM, colours.body);
+    this.frame(this.group, 0.8, false);
+  }
+
+  // One plate's bed, blocked corner, prime tower spot and parts, with the bed's front-left corner at (0, 0).
+  plateGroup(plate, index, colours, bed) {
+    const [W, D] = bed, ext = [colours.body, colours.strip, colours.numbers];
+    const g = new THREE.Group(); g.userData.plate = index;
+    const bedMat = new THREE.MeshStandardMaterial({ color: css('--bed', '#3a4049'), roughness: 0.95 });
+    const bedMesh = new THREE.Mesh(new THREE.BoxGeometry(W, D, 1), bedMat);
+    bedMesh.position.set(W / 2, D / 2, -0.55); bedMesh.name = 'bed'; g.add(bedMesh);
+    const grid = new THREE.GridHelper(W, 8, css('--bed-line', '#555d68'), css('--bed-line', '#555d68'));
+    grid.rotation.x = Math.PI / 2; grid.position.set(W / 2, D / 2, 0.02); g.add(grid);
+    const corner = new THREE.Mesh(new THREE.BoxGeometry(18, 28, 0.3), new THREE.MeshBasicMaterial({ color: 0xd9534f, transparent: true, opacity: 0.6 }));
+    corner.position.set(9, 14, 0.15); g.add(corner);
+    if (plate.multiColour && plate.tower) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(35, 45, 20), new THREE.MeshStandardMaterial({ color: colours.strip, transparent: true, opacity: 0.25 }));
+      t.position.set(plate.tower[0] + 17.5, plate.tower[1] + 22.5, 10); g.add(t);
+    }
+    for (const e of plate.entries) for (const p of e.parts) {
+      const o = this.meshObject(p.mesh, ext[(p.extruder || 1) - 1] || colours.body);
+      o.position.set(e.x, e.y, 0); g.add(o);
+    }
+    return g;
+  }
+
+  // Every plate in Bambu Studio's grid, a number and name in front of each. Returns a thumbnail for each plate.
+  showPlates(plates, colours, selected = 0, bed = [256, 256]) {
+    this.clear();
+    const [W, D] = bed, cols = columns(plates.length) || 1, stride = [W * 1.2, D * 1.2];
+    const thumbs = [];
+    const tr = thumbRenderer();
+    this.plates = plates.map((plate, i) => {
+      const g = this.plateGroup(plate, i, colours, bed);
+      thumbs.push(tr.render(g, bed));
+      const col = i % cols, row = Math.floor(i / cols);
+      g.position.set(col * stride[0], -row * stride[1], 0);
+      const label = labelMesh(String(i + 1), plate.title, W);
+      label.position.set(W / 2, -12, 0.05); g.add(label);
+      const ring = new THREE.Mesh(new THREE.BoxGeometry(W + 8, D + 8, 0.6), new THREE.MeshBasicMaterial({ color: css('--accent', '#5e43b7') }));
+      ring.position.set(W / 2, D / 2, -1.2); ring.visible = false; ring.name = 'ring'; g.add(ring);
+      this.group.add(g);
+      return { group: g, ring };
+    });
+    this.bed = bed;
+    this.selectPlate(selected, true);
+    return thumbs;
+  }
+
+  // Highlight a plate and turn the camera to it.
+  selectPlate(i, reframe = true) {
+    if (!this.plates?.[i]) return;
+    this.plates.forEach((p, k) => { p.ring.visible = k === i; });
+    if (reframe) this.frame(this.plates[i].group, 1.0, true);
+    this.dirty = true;
+  }
+
+  showAllPlates() { if (this.plates) this.frame(this.group, 0.9, true); }
+
+  frame(obj, scale = 1, plate = false) {
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) { this.dirty = true; return; }
+    const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
+    this.target.copy(c);
+    const fov = this.camera.fov * Math.PI / 180, fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect));
+    this.dist = r / Math.sin(fit / 2) * scale;
+    // The assembled module is seen from its odd-numbered side, so those numbers read the right way up.
+    if (plate) { this.theta = -Math.PI / 2; this.phi = 0.62; } else { this.theta = 1.2; this.phi = 1.12; }
+    this.home = { target: c.clone(), dist: this.dist, theta: this.theta, phi: this.phi };
+    this.dirty = true;
+  }
+
+  fit() {
+    if (!this.home) return;
+    this.target.copy(this.home.target); this.dist = this.home.dist; this.theta = this.home.theta; this.phi = this.home.phi; this.dirty = true;
+  }
+
+  refreshTheme() { this.dirty = true; }
+}
+
+function dispose(o) {
+  o.traverse(x => {
+    x.geometry?.dispose();
+    const m = x.material;
+    if (m) for (const mm of Array.isArray(m) ? m : [m]) { mm.map?.dispose(); mm.dispose(); }
+  });
+}
+
+// Flat label in front of a plate: the plate number in a square, then the plate name.
+function labelMesh(number, title, width) {
+  const px = 8, w = Math.round(width * px), h = 14 * px;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  const text = css('--text', '#1b1d26'), accent = css('--accent', '#5e43b7'), onAccent = css('--on-accent', '#ffffff');
+  ctx.fillStyle = accent; roundRect(ctx, 0, 8, h - 16, h - 16, 18); ctx.fill();
+  ctx.fillStyle = onAccent; ctx.font = '600 ' + (h * 0.5) + 'px "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(number, (h - 16) / 2, h / 2 + 2);
+  ctx.fillStyle = text; ctx.textAlign = 'left'; ctx.font = '600 ' + (h * 0.42) + 'px "Segoe UI", system-ui, sans-serif';
+  let t = title;
+  while (ctx.measureText(t).width > w - h && t.length > 4) t = t.slice(0, -2);
+  if (t !== title) t = t.trimEnd() + '...';
+  ctx.fillText(t, h + 4, h / 2 + 2);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(width, 14), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  return m;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// One small offscreen renderer for the plate thumbnails, shared by every call.
+let thumbs = null;
+function thumbRenderer() {
+  if (thumbs) return thumbs;
+  const size = 176;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1); renderer.setSize(size, size, false);
+  const scene = new THREE.Scene(); addLights(scene);
+  const camera = new THREE.PerspectiveCamera(30, 1, 1, 5000); camera.up.set(0, 0, 1);
+  thumbs = {
+    render(group, [W, D]) {
+      scene.add(group);
+      camera.position.set(W / 2, -D * 0.55, Math.max(W, D) * 1.85);
+      camera.lookAt(W / 2, D / 2 - D * 0.04, 0);
+      renderer.render(scene, camera);
+      const url = renderer.domElement.toDataURL('image/png');
+      scene.remove(group);
+      return url;
+    },
+  };
+  return thumbs;
+}

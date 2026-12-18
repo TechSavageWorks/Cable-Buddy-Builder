@@ -1,9 +1,9 @@
 # Development handoff
 
 ## Current state
-- **Version:** 0.1.1, the first published beta. The tag `v0.1.0` exists with no release: that run stopped at the signature check (fixed in 0.1.1).
+- **Version:** 0.1.1, the first published beta (released 2026-12-18, the latest release). 0.1.0 was built but never published: its release run stopped at the signature check, and its tag was removed.
 - **Repository and update feed:** `TechSavageWorks/Cable-Buddy-Builder` (public source and releases). The in-app updater reads `/releases/latest` and that release's `update-manifest.json`.
-- **Branches:** `feat/first-beta` (0.1.0, merged), `fix/sign-check` (0.1.1).
+- **Branches:** only `main`. `feat/first-beta` (0.1.0) and `fix/sign-check` (0.1.1) were merged by fast-forwarding `main` to the tested commit, so each release reused that commit's CI result.
 - **Platform:** Windows 10 and 11, x64, one portable EXE. Electron 44.4.5, electron-builder 26.15.3, Node 22 in CI.
 
 ## Commands
@@ -42,15 +42,17 @@ node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares engine
 | Check | Result | Code |
 | --- | --- | --- |
 | `node --test tests/` (engine 11, desktop 8, updater 20 + 1 skipped off hosted Windows) | pass | working tree before the first commit, 2026-12-18 |
+| Desktop tests after the signing fix (10, including a real signature read through PowerShell 7) | pass | 3fcaaef |
 | Layout check and negative control (stray root file, over-long AGENTS.md) | pass | same |
 | Full 3MF with every part and attachment (10 plates) checked against the proven profile | pass | same |
 | Packaged portable EXE opens and reports ready (`scripts/windows-smoke.ps1`) | pass on hosted Windows | 5c14c9d, CI run 50373815780 |
 | Azure sign-in (OIDC) and signing of `app/update-install.ps1` in the release workflow | pass | 5c14c9d, release run 50374566834 |
 | Signature check inside the build hook (Windows PowerShell started from PowerShell 7) | failed on 5c14c9d; fixed and tested in 0.1.1 | `tests/desktop.test.cjs` |
-| Signed release, hosted assets and digests | see the release run | v0.1.1 |
+| Signed release: James Paull signature on the app, `elevate.exe` and the portable EXE; packaged window smoke test; hosted copies byte-identical; EXE sha256 `93dd0b7a...f935` in the manifest and SHA256SUMS | pass | 3fcaaef, tag v0.1.1, release run 50381394340 |
 
 ## Approvals on record (history, not standing permission)
 - 2026-12-18: the owner asked for a Cable Buddy app of its own, in a new public repository, with code signing and full releases (push, PR, merge when green, tag and publish).
+- 2026-12-18: the owner approved deleting the unpublished `v0.1.0` tag after 0.1.1 shipped (done).
 
 ## Layout and documentation exceptions
 - No emojis in the README feature tiles or download link, by the owner's standing rule; the shared standard's emoji examples are not used.

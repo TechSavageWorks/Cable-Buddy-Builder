@@ -1,7 +1,7 @@
 # Development handoff
 
 ## Current state
-- **Version:** 0.1.2: the 3D view keeps each view's camera (Assembled, Print plates) when settings change; Home or double-click fits it again. 0.1.1 was the first published beta (released 2026-12-18). 0.1.0 was built but never published: its release run stopped at the signature check, and its tag was removed.
+- **Version:** 0.1.2: the 3D view keeps each view's camera (Assembled, Print plates) when settings change; Home or double-click fits it again. Print beds are see-through and the selected plate has a border. 0.1.1 was the first published beta (released 2026-12-18). 0.1.0 was built but never published: its release run stopped at the signature check, and its tag was removed.
 - **Repository and update feed:** `TechSavageWorks/Cable-Buddy-Builder` (public source and releases). The in-app updater reads `/releases/latest` and that release's `update-manifest.json`.
 - **Branches:** only `main`. `feat/first-beta` (0.1.0) and `fix/sign-check` (0.1.1) were merged by fast-forwarding `main` to the tested commit, so each release reused that commit's CI result.
 - **Platform:** Windows 10 and 11, x64, one portable EXE. Electron 44.4.5, electron-builder 26.15.3, Node 22 in CI.
@@ -49,6 +49,7 @@ node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares engine
 | Azure sign-in (OIDC) and signing of `app/update-install.ps1` in the release workflow | pass | 5c14c9d, release run 50374566834 |
 | Signature check inside the build hook (Windows PowerShell started from PowerShell 7) | failed on 5c14c9d; fixed and tested in 0.1.1 | `tests/desktop.test.cjs` |
 | Signed release: James Paull signature on the app, `elevate.exe` and the portable EXE; packaged window smoke test; hosted copies byte-identical; EXE sha256 `93dd0b7a...f935` in the manifest and SHA256SUMS | pass | 3fcaaef, tag v0.1.1, release run 50381394340 |
+| See-through beds and border highlight in Print plates, viewed from above and below (browser capture); README hero, plate and plates-dark recaptured | pass | fix/keep-view, 2026-12-18 |
 | Camera kept after a settings change in both views and across tab switches; old code snapped back (browser run, pixel compare); `npm run check` 41 pass, 1 skipped off Windows | pass | fix/keep-view, 2026-12-18 |
 
 ## Approvals on record (history, not standing permission)

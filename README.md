@@ -62,7 +62,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <details>
 <summary><b>One plate selected</b></summary>
 <br>
-<img src="docs/images/plate.png" alt="Plate 2 of 8, four modules port side down, outlined in purple and picked in the plate list on the right" width="900">
+<img src="docs/images/plate.png" alt="Plate 2 of 8, four modules port side down on a see-through bed, outlined in purple and picked in the plate list on the right" width="900">
 </details>
 
 <details>

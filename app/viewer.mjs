@@ -142,7 +142,8 @@ export class Viewer {
   plateGroup(plate, index, colours, bed) {
     const [W, D] = bed, ext = [colours.body, colours.strip, colours.numbers];
     const g = new THREE.Group(); g.userData.plate = index;
-    const bedMat = new THREE.MeshStandardMaterial({ color: css('--bed', '#3a4049'), roughness: 0.95 });
+    // See-through beds, so parts on other plates and from below stay visible.
+    const bedMat = new THREE.MeshStandardMaterial({ color: css('--bed', '#3a4049'), roughness: 0.95, transparent: true, opacity: 0.45, depthWrite: false });
     const bedMesh = new THREE.Mesh(new THREE.BoxGeometry(W, D, 1), bedMat);
     bedMesh.position.set(W / 2, D / 2, -0.55); bedMesh.name = 'bed'; g.add(bedMesh);
     const grid = new THREE.GridHelper(W, 8, css('--bed-line', '#555d68'), css('--bed-line', '#555d68'));
@@ -175,8 +176,7 @@ export class Viewer {
       g.position.set(col * stride[0], -row * stride[1], 0);
       const label = labelMesh(String(i + 1), plate.title, W);
       label.position.set(W / 2, -12, 0.05); g.add(label);
-      const ring = new THREE.Mesh(new THREE.BoxGeometry(W + 8, D + 8, 0.6), new THREE.MeshBasicMaterial({ color: css('--accent', '#5e43b7') }));
-      ring.position.set(W / 2, D / 2, -1.2); ring.visible = false; ring.name = 'ring'; g.add(ring);
+      const ring = frameRing(W, D, css('--accent', '#5e43b7')); ring.visible = false; g.add(ring);
       this.group.add(g);
       return { group: g, ring };
     });
@@ -214,6 +214,16 @@ export class Viewer {
   fit() { if (this.home) this.setCamera(this.home); }
 
   refreshTheme() { this.dirty = true; }
+}
+
+// The selected plate's highlight: a border just outside the bed, so it never covers the plate.
+function frameRing(W, D, colour) {
+  const g = new THREE.Group(); g.name = 'ring';
+  const m = new THREE.MeshBasicMaterial({ color: colour }), b = 4, t = 1.2;
+  for (const [w, d, x, y] of [[W + 2 * b, b, W / 2, -b / 2], [W + 2 * b, b, W / 2, D + b / 2], [b, D, -b / 2, D / 2], [b, D, W + b / 2, D / 2]]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, d, t), m); bar.position.set(x, y, -0.55); g.add(bar);
+  }
+  return g;
 }
 
 function dispose(o) {

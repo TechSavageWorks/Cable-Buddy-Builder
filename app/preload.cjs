@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('CableBuddyDesktop', Object.freeze({
   loadSettings: () => ipcRenderer.invoke('cbb:load-settings'),
   saveSettings: value => ipcRenderer.invoke('cbb:save-settings', value),
   saveFile: (name, bytes, lastFolder) => ipcRenderer.invoke('cbb:save-file', { name: String(name), bytes, lastFolder }),
+  saveFiles: (files, folderName, lastFolder) => ipcRenderer.invoke('cbb:save-files', { files: Array.from(files || [], f => ({ name: String(f.name), bytes: f.bytes })), folderName: String(folderName || ''), lastFolder }),
   showFile: file => ipcRenderer.invoke('cbb:show-file', String(file)),
   openFile: file => ipcRenderer.invoke('cbb:open-file', String(file)),
   openSettingsFolder: () => ipcRenderer.invoke('cbb:open-settings-folder'),

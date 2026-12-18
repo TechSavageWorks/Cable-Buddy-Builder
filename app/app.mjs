@@ -3,6 +3,8 @@ import { PARAMS, GROUPS, DEFAULTS, problems as paramProblems } from './engine/pa
 import { DEFAULT_CONFIG, normaliseConfig, stripPlan } from './engine/build.mjs';
 import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
+import { stlFiles } from './engine/stl.mjs';
+import { zipSync } from '../node_modules/fflate/esm/browser.js';
 
 const SCHEMA = 1;
 const desk = window.CableBuddyDesktop || null;
@@ -12,6 +14,9 @@ const App = window.CableBuddyApp = { ready: false, busy: false };
 let config = normaliseConfig(DEFAULT_CONFIG);
 let theme = 'system', lastFolder = '', tab = 'assembly', plateIndex = 0, showingAll = false;
 let preview = null, full = null, fullKey = '', lastSaved = '';
+// Parts shown in the Assembled view. A view choice only: it is not part of the build config.
+const PARTS = ['module', 'strips', 'numbers', 'capF', 'capM'];
+let shown = Object.fromEntries(PARTS.map(k => [k, true]));
 
 // ---------------------------------------------------------------- engine worker
 const worker = new Worker(new URL('./engine/worker.mjs', import.meta.url), { type: 'module' });
@@ -35,11 +40,11 @@ function run(type, cfg) {
 let busyCount = 0;
 function busyText(text) { $('busyText').textContent = text + '...'; }
 async function withBusy(text, fn) {
-  busyCount++; App.busy = true; busyText(text); $('busy').hidden = false; $('saveBtn').disabled = true;
+  busyCount++; App.busy = true; busyText(text); $('busy').hidden = false; $('saveBtn').disabled = true; $('stlBtn').disabled = true;
   try { return await fn(); }
   finally {
     busyCount--;
-    if (!busyCount) { App.busy = false; $('busy').hidden = true; $('saveBtn').disabled = false; }
+    if (!busyCount) { App.busy = false; $('busy').hidden = true; $('saveBtn').disabled = false; $('stlBtn').disabled = false; }
   }
 }
 
@@ -50,7 +55,8 @@ const plainInputs = {
   capM: [c => c.caps.m, (c, v) => { c.caps.m = v; }],
   startNum: [c => c.strips.start, (c, v) => { c.strips.start = v; }],
   blanks: [c => c.strips.blanks, (c, v) => { c.strips.blanks = v; }],
-  clasps: [c => c.case.clasps, (c, v) => { c.case.clasps = v; }],
+  hinges: [c => c.case.hinges, (c, v) => { c.case.hinges = v; }],
+  locks: [c => c.case.locks, (c, v) => { c.case.locks = v; }],
   dividers: [c => c.case.dividers, (c, v) => { c.case.dividers = v; }],
 };
 const checks = {
@@ -191,6 +197,10 @@ function render() {
   for (const [id, key] of Object.entries(colourInputs)) $(id).value = config.colours[key].toLowerCase();
   const stripControls = ['startNum', 'prefix', 'blanks'].map($).concat([...$('numbering').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
   for (const el of stripControls) el.disabled = !config.strips.enabled;
+  const caseOn = !!config.case.lanes;
+  for (const id of ['hinges', 'locks']) for (const el of [$(id), ...$(id).parentElement.querySelectorAll('button')]) el.disabled = !caseOn;
+  $('claspNote').textContent = !caseOn ? 'Choose a case size to set its hinges and locks.'
+    : config.case.locks ? config.case.locks + ' clasp' + (config.case.locks > 1 ? 's' : '') + ', one for each lock.' : 'No locks, so no clasps.';
 
   const bad = new Set(paramProblems(config.params).map(x => x.key));
   for (const g of GROUPS) {
@@ -226,7 +236,7 @@ function partCounts() {
   const caps = c.caps.f + c.caps.m;
   if (caps) out.push(caps + ' end cap' + (caps > 1 ? 's' : ''));
   if (c.case.lanes) out.push(c.case.lanes + '-lane case');
-  if (c.case.clasps) out.push(c.case.clasps + ' clasp' + (c.case.clasps > 1 ? 's' : ''));
+  if (c.case.lanes && c.case.locks) out.push(c.case.locks + ' clasp' + (c.case.locks > 1 ? 's' : ''));
   if (c.case.dividers) out.push(c.case.dividers + ' divider' + (c.case.dividers > 1 ? 's' : ''));
   if (c.case.hingeTest) out.push('hinge test');
   const acc = ACCESSORIES.reduce((n, a) => n + c.accessories[a.key], 0);
@@ -279,10 +289,27 @@ function drawAssembly() {
   if (!preview || !viewer) return;
   const keys = Object.keys(preview.parts).filter(k => k.startsWith('strip:')).map(k => k.slice(6));
   viewer.showAssembly(preview.parts, config.colours, {
-    module: true, capF: true, capM: true,
-    strips: [keys[0] || null, keys[1] || keys[0] || null],
-    twoColour: config.strips.style === 'twoColour',
+    module: shown.module, capF: shown.capF, capM: shown.capM,
+    strips: shown.strips ? [keys[0] || null, keys[1] || keys[0] || null] : [],
+    twoColour: config.strips.style === 'twoColour' && shown.numbers,
   });
+  markToggles();
+}
+
+function markToggles() {
+  const two = config.strips.style === 'twoColour';
+  for (const b of $('partToggles').querySelectorAll('.toggle-chip')) {
+    const k = b.dataset.part;
+    b.setAttribute('aria-pressed', String(shown[k]));
+    if (k === 'numbers') { b.disabled = !two || !shown.strips; b.title = two ? 'Show the 2 colour numbers on the strips' : 'Engraved strips have no separate numbers'; }
+  }
+}
+
+function bindToggles() {
+  for (const b of $('partToggles').querySelectorAll('.toggle-chip')) {
+    b.addEventListener('click', () => { shown[b.dataset.part] = !shown[b.dataset.part]; saveSettings(); drawAssembly(); markToggles(); });
+  }
+  markToggles();
 }
 
 function redrawColours() {
@@ -360,6 +387,7 @@ function setTab(next) {
   $('tabAssembly').setAttribute('aria-selected', String(tab === 'assembly'));
   $('tabPlates').setAttribute('aria-selected', String(tab === 'plates'));
   $('pager').hidden = tab !== 'plates';
+  $('partToggles').hidden = tab !== 'assembly';
   $('plateStrip').hidden = tab !== 'plates' || !full;
   if (tab === 'assembly') { if (preview) drawAssembly(); else refresh(); }
   else showPlates();
@@ -385,8 +413,33 @@ async function save() {
   }
 }
 
-function downloadInBrowser(name, bytes) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'model/3mf' }));
+// Every distinct part as its own STL, in print position, into a new folder (a ZIP in a browser).
+async function saveStls() {
+  if (paramProblems(config.params).length) { showProblems(paramProblems(config.params)); return; }
+  try {
+    const r = await ensureFull();
+    if (!r) return;
+    const files = stlFiles(r.plates);
+    if (!files.length) { dialog('Nothing to save', [p('Choose some parts to print first.')], [{ label: 'Close', kind: 'primary' }]); return; }
+    const folderName = 'Cable Buddy STLs - ' + (partCounts().join(', ') || 'parts');
+    if (!desk) { downloadInBrowser(folderName + '.zip', zipSync(Object.fromEntries(files.map(f => [f.name, f.bytes]))), 'application/zip'); return; }
+    const res = await desk.saveFiles(files, folderName.length > 100 ? 'Cable Buddy STLs' : folderName, lastFolder);
+    if (!res?.saved) return;
+    lastFolder = res.parent; saveSettings();
+    const list = document.createElement('ul'); list.className = 'plate-list';
+    for (const f of files) { const li = document.createElement('li'); li.textContent = (f.count > 1 ? f.count + ' x ' : '') + f.name; list.append(li); }
+    const choice = await dialog('Saved ' + files.length + ' STL file' + (files.length > 1 ? 's' : ''), [
+      p('One file for each different part, in print position. Where a part is needed more than once, the list shows how many to print. A 2 colour strip has a file for the strip and one for its numbers.'),
+      copyLine(res.folder), list,
+    ], [{ label: 'Close', value: 'close' }, { label: 'Show in folder', value: 'folder', kind: 'primary' }]);
+    if (choice === 'folder') desk.showFile(res.first);
+  } catch (error) {
+    dialog('The STL files were not saved', [p(error.message || String(error))], [{ label: 'Close', kind: 'primary' }]);
+  }
+}
+
+function downloadInBrowser(name, bytes, type = 'model/3mf') {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
@@ -446,11 +499,11 @@ function helpDialog() {
     'Choose what to print on the left: how many modules, the number strips, loop end caps and the case.',
     'Print the strip fit test first. Each test strip has its end gap printed on it. Slide each one into the test block and pick the one that goes in with a light push and stays put.',
     'Open Strip fit and set Strip end gap to that number. Turn the fit test off.',
-    'Look over the Assembled view, then Print plates. Pick a plate from the numbered list on the right, or click it in the view. The red corner on each plate is the area Bambu printers keep clear.',
+    'Look over the Assembled view (the Show chips above it hide or show each part), then Print plates. Pick a plate from the numbered list on the right, or click it in the view. The red corner on each plate is the area Bambu printers keep clear.',
     'Click Save 3MF. Open the file in Bambu Studio, check the filaments for each plate, then slice and print.',
   ]) { const li = document.createElement('li'); li.textContent = t; steps.append(li); }
   const keys = document.createElement('ul');
-  for (const t of ['Drag in the 3D view to turn it, right-drag to move it, use the wheel to zoom.', 'The view stays where you leave it when you change a setting. Double-click or press Home to fit it again. Arrow keys turn it when it has focus.', 'Page Up and Page Down step through the plates.', 'Ctrl+S saves the 3MF. F1 opens this guide.']) {
+  for (const t of ['Drag in the 3D view to turn it, right-drag to move it, use the wheel to zoom.', 'The view stays where you leave it when you change a setting. Double-click or press Home to fit it again. Arrow keys turn it when it has focus.', 'Page Up and Page Down step through the plates.', 'Ctrl+S saves the 3MF. Ctrl+Shift+S saves each part as its own STL. F1 opens this guide.']) {
     const li = document.createElement('li'); li.textContent = t; keys.append(li);
   }
   const body = [steps, p('In the 3D view'), keys, p('Your choices are saved automatically and come back next time.')];
@@ -488,7 +541,7 @@ let saveTimer = 0;
 function saveSettings() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const value = { schema: SCHEMA, config, theme, lastFolder };
+    const value = { schema: SCHEMA, config, theme, lastFolder, shown };
     if (desk) desk.saveSettings(value).catch(() => {});
     else try { localStorage.setItem('cbb-settings', JSON.stringify(value)); } catch { /* private mode */ }
   }, 300);
@@ -500,6 +553,7 @@ async function loadSettings() {
   if (s.config) config = normaliseConfig(s.config);
   if (THEMES.includes(s.theme)) theme = s.theme;
   if (typeof s.lastFolder === 'string') lastFolder = s.lastFolder;
+  if (s.shown && typeof s.shown === 'object') for (const k of PARTS) if (typeof s.shown[k] === 'boolean') shown[k] = s.shown[k];
 }
 
 // ---------------------------------------------------------------- updates
@@ -558,6 +612,7 @@ async function start() {
   bindControls();
   bindTooltips();
   bindUpdates();
+  bindToggles();
   render();
   viewer = new Viewer($('view'));
   viewer.onPick = i => { if (tab === 'plates') selectPlate(i); };
@@ -569,9 +624,10 @@ async function start() {
   $('prevPlate').addEventListener('click', () => selectPlate(showingAll ? plateIndex : plateIndex - 1));
   $('nextPlate').addEventListener('click', () => selectPlate(showingAll ? plateIndex : plateIndex + 1));
   $('saveBtn').addEventListener('click', save);
+  $('stlBtn').addEventListener('click', saveStls);
   document.addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); helpDialog(); }
-    if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!App.busy) save(); }
+    if (e.key.toLowerCase() === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!App.busy) (e.shiftKey ? saveStls : save)(); }
     if (tab === 'plates' && full && (e.key === 'PageUp' || e.key === 'PageDown') && !e.target.closest('input, select')) {
       e.preventDefault(); selectPlate(plateIndex + (e.key === 'PageDown' ? 1 : -1));
     }

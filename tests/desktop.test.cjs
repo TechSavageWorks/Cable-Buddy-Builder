@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { resolveAppFile, CONTENT_SECURITY_POLICY } = require('../app/app-protocol.cjs');
-const { safeFilename, windowPreferences } = require('../app/desktop-policy.cjs');
+const { safeFilename, windowPreferences, freshFolder, checkPartFiles } = require('../app/desktop-policy.cjs');
 const root = path.resolve(__dirname, '..');
 
 test('the window can load the app, its engine and its parts, and nothing else', () => {
@@ -87,4 +87,16 @@ test('the release signature check reads a real signature from PowerShell 7', { s
   process.env.PSModulePath = path.join(process.env.ProgramFiles || 'C:/Program Files', 'PowerShell', '7', 'Modules') + ';' + (saved || '');
   try { assert.match(readSignature(process.execPath), /^Valid\|CN=/); }
   finally { if (saved === undefined) delete process.env.PSModulePath; else process.env.PSModulePath = saved; }
+});
+
+test('part STL saving takes only plain, unique .stl names into a new folder', () => {
+  const ok = { name: 'Module.stl', bytes: new Uint8Array(84) };
+  assert.equal(checkPartFiles([ok]), '');
+  assert.notEqual(checkPartFiles([]), '');
+  assert.notEqual(checkPartFiles([{ name: '../Module.stl', bytes: new Uint8Array(84) }]), '');
+  assert.notEqual(checkPartFiles([{ name: 'Module.exe', bytes: new Uint8Array(84) }]), '');
+  assert.notEqual(checkPartFiles([ok, { name: 'module.STL', bytes: new Uint8Array(84) }]), '');
+  assert.notEqual(checkPartFiles([{ name: 'Empty.stl', bytes: new Uint8Array(10) }]), '');
+  const taken = new Set([path.join('C:', 'out', 'Cable Buddy STLs'), path.join('C:', 'out', 'Cable Buddy STLs (2)')]);
+  assert.equal(freshFolder(path.join('C:', 'out'), 'Cable Buddy STLs', d => taken.has(d)), path.join('C:', 'out', 'Cable Buddy STLs (3)'));
 });

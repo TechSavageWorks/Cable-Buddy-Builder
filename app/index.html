@@ -99,9 +99,14 @@
           </select>
         </div>
         <div class="row">
-          <label for="clasps">Clasps</label>
-          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="clasps" type="number" min="0" max="12" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+          <label for="hinges">Hinges <button type="button" class="tip" data-tip="Hinge knuckle pairs along the back of the case, spread evenly from end to end. 1 to 5; the original case has 5.">?</button></label>
+          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="hinges" type="number" min="1" max="5" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
         </div>
+        <div class="row">
+          <label for="locks">Locks <button type="button" class="tip" data-tip="Lock posts along the front of the case, spread evenly from end to end. One clasp is printed for each lock. 0 to 6; the original case has 3.">?</button></label>
+          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="locks" type="number" min="0" max="6" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+        </div>
+        <p class="hint" id="claspNote"></p>
         <div class="row">
           <label for="dividers">Lane dividers</label>
           <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="dividers" type="number" min="0" max="12" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
@@ -149,12 +154,24 @@
       <div class="view">
         <canvas id="view" tabindex="0" aria-label="3D view. Drag to turn, right-drag to move, wheel to zoom, double-click to fit."></canvas>
         <div class="busy" id="busy" hidden><span class="spinner" aria-hidden="true"></span><span id="busyText">Building</span></div>
+        <div class="part-toggles" id="partToggles" role="group" aria-label="Parts shown in the assembled view">
+          <span class="part-toggles-label">Show</span>
+          <button type="button" class="toggle-chip" data-part="module" aria-pressed="true">Module</button>
+          <button type="button" class="toggle-chip" data-part="strips" aria-pressed="true">Strips</button>
+          <button type="button" class="toggle-chip" data-part="numbers" aria-pressed="true" title="Only 2 colour strips have separate numbers">Numbers</button>
+          <button type="button" class="toggle-chip" data-part="capF" aria-pressed="true" title="Loop end cap F">Cap F</button>
+          <button type="button" class="toggle-chip" data-part="capM" aria-pressed="true" title="Loop end cap M">Cap M</button>
+        </div>
         <div class="view-hint">Drag to turn. Right-drag to move. Wheel to zoom. Double-click to fit.</div>
         <nav class="plate-strip" id="plateStrip" aria-label="Plates" hidden></nav>
       </div>
       <div class="footer">
         <div class="problems" id="problems" role="alert"></div>
         <div class="summary" id="summary"></div>
+        <button type="button" class="btn" id="stlBtn" title="Save each part as its own STL file (Ctrl+Shift+S)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9"/></svg>
+          Save STLs
+        </button>
         <button type="button" class="btn primary" id="saveBtn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 16.5v3h15v-3"/></svg>
           Save 3MF

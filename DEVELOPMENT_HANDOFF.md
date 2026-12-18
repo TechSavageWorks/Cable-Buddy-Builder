@@ -1,7 +1,7 @@
 # Development handoff
 
 ## Current state
-- **Version:** 0.1.2, the latest release (published 2026-12-18): the 3D view keeps each view's camera (Assembled, Print plates) when settings change; Home or double-click fits it again. Print beds are see-through and the selected plate has a border. 0.1.1 was the first published beta (released 2026-12-18). 0.1.0 was built but never published: its release run stopped at the signature check, and its tag was removed.
+- **Version:** 0.1.3 (branch `feat/assembly-toggles`): Show chips for each part in the Assembled view, plates in neat rows, Save STLs (one STL per distinct part into a new folder), and Hinges (1-5) and Locks (0-6) on the case with one clasp per lock. 0.1.2 (published 2026-12-18): the 3D view keeps each view's camera (Assembled, Print plates) when settings change; Home or double-click fits it again. Print beds are see-through and the selected plate has a border. 0.1.1 was the first published beta (released 2026-12-18). 0.1.0 was built but never published: its release run stopped at the signature check, and its tag was removed.
 - **Repository and update feed:** `TechSavageWorks/Cable-Buddy-Builder` (public source and releases). The in-app updater reads `/releases/latest` and that release's `update-manifest.json`.
 - **Branches:** only `main`. `feat/first-beta` (0.1.0), `fix/sign-check` (0.1.1) and `fix/keep-view` (0.1.2, PR #4) were merged by fast-forwarding `main` to the tested commit, so each release reused that commit's CI result.
 - **Platform:** Windows 10 and 11, x64, one portable EXE. Electron 44.4.5, electron-builder 26.15.3, Node 22 in CI.
@@ -20,22 +20,25 @@ node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares engine
 ## Where things live
 | What | Where |
 | --- | --- |
-| Settings | `%APPDATA%\Cable Buddy Builder\settings.json` (`schema` 1: `config`, `theme`, `lastFolder`) |
+| Settings | `%APPDATA%\Cable Buddy Builder\settings.json` (`schema` 1: `config`, `theme`, `lastFolder`, `shown`) |
 | Window state | `%APPDATA%\Cable Buddy Builder\window-state.json` |
 | Update downloads, helper logs | `%APPDATA%\Cable Buddy Builder\updates` |
 | Bambu project settings | `app/engine/base/x1c-0.4-pla.json` (X1 Carbon, 0.4 mm nozzle, PLA; from the proven v2 print profile) |
+| Saved STL files | `Cable Buddy STLs - ...` folder inside the folder picked; IPC `cbb:save-files` in `main.cjs`, checks in `desktop-policy.cjs` (`checkPartFiles`, `freshFolder`) |
 | Part meshes | `parts/base`, `parts/case`, `parts/accessories` (STL in print position, z = 0, centred) |
 
 ## How a build works
 1. The UI (`app/app.mjs`) keeps one config object and sends it to the worker (`app/engine/worker.mjs`).
 2. A preview builds the assembled module and the first two strips. A full build (Print plates or Save 3MF) builds everything: modules and loop caps from `parts/base` with the tolerance settings applied, strips and numbers from `text.mjs`, the case from `parts/case`, attachments from `parts/accessories`.
-3. `layout.mjs` packs each group onto 256 mm plates clear of the keep-clear corner (18 x 28 mm plus 1.5 mm) and, for two-colour strips, the prime tower. `checkPlates` rejects overlaps and parts off the bed.
-4. `bambu.mjs` writes the 3MF: one object per part group, named plates, three filaments (body, strip, numbers) and flush volumes from Bambu's own formula.
+3. The case's hinges and locks are rebuilt by `case.mjs`: each original unit is cut out of its 15 mm edge band, the gap filled with plain wall, and copies of the centre unit placed at evenly spaced positions (unit spacing 43.68 mm). At 5 hinges and 3 locks the original mesh is used unchanged.
+4. `layout.mjs` packs each group onto 256 mm plates in rows that share one left edge (`gridPack`, falling back to shelf packing), clear of the keep-clear corner (18 x 28 mm plus 1.5 mm) and, for two-colour strips, the prime tower. `checkPlates` rejects overlaps and parts off the bed.
+5. `bambu.mjs` writes the 3MF; `stl.mjs` writes binary STLs for Save STLs: one object per part group, named plates, three filaments (body, strip, numbers) and flush volumes from Bambu's own formula.
 
 ## Known limitations
 - The 3MF has been checked structurally (files, settings keys, colours, flush matrix, closed meshes, gaps) and against a Bambu-sliced reference, but this build has not yet been opened and sliced in Bambu Studio on the owner's PC, and nothing from it has been test-printed.
 - Only the X1 Carbon 0.4 mm PLA base settings ship. Other printers work by switching the printer in Bambu Studio; plates assume a 256 x 256 mm bed.
 - The v1 attachments are fixed meshes: the tolerance settings change modules, strips and loop caps, not the attachments or the case.
+- Cases with other hinge or lock counts than 5 and 3 are rebuilt by boolean surgery and checked for closed meshes, but none has been test-printed yet.
 - No installer: the app is one portable EXE that updates itself in place.
 
 ## Verified
@@ -51,6 +54,7 @@ node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares engine
 | Signed release: James Paull signature on the app, `elevate.exe` and the portable EXE; packaged window smoke test; hosted copies byte-identical; EXE sha256 `93dd0b7a...f935` in the manifest and SHA256SUMS | pass | 3fcaaef, tag v0.1.1, release run 50381394340 |
 | See-through beds and border highlight in Print plates, viewed from above and below (browser capture); README hero, plate and plates-dark recaptured | pass | c8aa338 (PR #4) |
 | Camera kept after a settings change in both views and across tab switches; old code snapped back (browser run, pixel compare); `npm run check` 41 pass, 1 skipped off Windows | pass | c8aa338 (PR #4); CI run 50398579211 on main |
+| 0.1.3 working tree: Show chips hide and show each part and persist across a reload (browser run); STL ZIP of 27 files with valid sizes; plates row test fails on the old `layout.mjs` and passes on the new one; same plate count or fewer on 16 configs with 0 `checkPlates` issues; case rebuild at defaults within 0.53 mm3 of the original on all 8 case parts; `npm run check` 46 pass | pass | `feat/assembly-toggles` before commit |
 | Signed release 0.1.2: built, signed and smoke-tested by the release workflow, started by hand from `main` because this cloud session's git proxy refused the tag push (the workflow created tag v0.1.2 on the built commit); EXE sha256 `9d578300...2112` | pass | c8aa338, tag v0.1.2, release run 50398710632 |
 
 ## Approvals on record (history, not standing permission)

@@ -12,7 +12,7 @@ const { downloadVerified } = require('./update-download.cjs');
 const { verifyWindowsIdentity } = require('./update-windows.cjs');
 const { finishInstallJobs, hashFile, isRunning } = require('./update-housekeeping.cjs');
 const { stagePath } = require('./update-staging.cjs');
-const { safeFilename, windowPreferences } = require('./desktop-policy.cjs');
+const { safeFilename, windowPreferences, freshFolder, checkPartFiles } = require('./desktop-policy.cjs');
 const { APP_ID, releaseUrl } = require('./update-core.cjs');
 const { resolveAppFile, CONTENT_SECURITY_POLICY } = require('./app-protocol.cjs');
 
@@ -172,6 +172,21 @@ function registerIpc() {
     fs.writeFileSync(tmp, data);
     fs.renameSync(tmp, result.filePath);
     return { saved: true, path: result.filePath, folder: path.dirname(result.filePath) };
+  }));
+  // Individual part STLs: the user picks a folder, and the files go into a new folder inside it.
+  ipcMain.handle('cbb:save-files', (e, { files, folderName, lastFolder }) => fromWindow(e, async () => {
+    const problem = checkPartFiles(files);
+    if (problem) throw new Error(problem);
+    const start = typeof lastFolder === 'string' && lastFolder && fs.existsSync(lastFolder) ? lastFolder : app.getPath('documents');
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose where to save the STL files', defaultPath: start, buttonLabel: 'Save here',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePaths?.[0]) return { saved: false };
+    const dir = freshFolder(result.filePaths[0], folderName || 'Cable Buddy STLs', fs.existsSync);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of files) fs.writeFileSync(path.join(dir, f.name), Buffer.from(f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(f.bytes)));
+    return { saved: true, folder: dir, parent: result.filePaths[0], count: files.length, first: path.join(dir, files[0].name) };
   }));
   ipcMain.handle('cbb:show-file', (e, file) => fromWindow(e, () => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); return true; }));
   ipcMain.handle('cbb:open-file', (e, file) => fromWindow(e, async () => {

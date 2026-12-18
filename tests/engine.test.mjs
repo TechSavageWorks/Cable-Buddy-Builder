@@ -8,6 +8,9 @@ import { flushVolume, columns } from '../app/engine/bambu.mjs';
 import { ACCESSORIES, normaliseAccessories } from '../app/engine/accessories.mjs';
 import { readAsset, parseStl, isClosed, meshVolume, bounds } from '../app/engine/mesh.mjs';
 import { checkPlates, PRINTERS } from '../app/engine/layout.mjs';
+import { stlFiles } from '../app/engine/stl.mjs';
+import { caseFeatures, unitPositions } from '../app/engine/case.mjs';
+import { loadManifold } from '../app/engine/geometry.mjs';
 
 const plain = m => ({ positions: Float64Array.from(m.vertProperties), indices: m.triVerts });
 
@@ -102,4 +105,68 @@ test('nothing chosen is reported, not written', async () => {
   const r = await build({ modules: { count: 0 }, strips: { enabled: false }, caps: { f: 0, m: 0 }, fitTest: { enabled: false }, case: { lanes: 0, clasps: 0 } });
   assert.equal(r.ok, false);
   assert.match(r.problems[0].message, /at least one part/);
+});
+
+test('part STLs: one valid binary STL per distinct part, copies counted once', async () => {
+  const r = await build({});
+  assert(r.ok, JSON.stringify(r.problems));
+  const files = stlFiles(r.plates);
+  // The window gets the worker's slim plates (name and parts on each entry); the same files must come out.
+  const slim = r.plates.map(p => ({ entries: p.entries.map(e => ({ x: e.x, y: e.y, name: e.item.name, parts: e.item.parts })) }));
+  assert.deepEqual(stlFiles(slim).map(f => f.name + ' x' + f.count), files.map(f => f.name + ' x' + f.count));
+  const names = files.map(f => f.name);
+  assert.equal(new Set(names.map(n => n.toLowerCase())).size, names.length);
+  assert.equal(files.find(f => f.name === 'Module.stl').count, 4);
+  assert(names.includes('Strip 1-11 - Strip.stl') && names.includes('Strip 1-11 - Numbers.stl'));
+  const items = r.plates.reduce((a, p) => a + p.entries.reduce((b, e) => b + e.item.parts.length, 0), 0);
+  assert.equal(files.reduce((a, f) => a + f.count, 0), items);
+  for (const f of files) {
+    const v = new DataView(f.bytes.buffer, f.bytes.byteOffset), n = v.getUint32(80, true);
+    assert(n > 0 && f.bytes.length === 84 + 50 * n, f.name);
+    let minZ = Infinity;
+    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) minZ = Math.min(minZ, v.getFloat32(84 + 50 * t + 12 + 12 * k + 8, true));
+    assert(Math.abs(minZ) < 1e-3, f.name + ' sits on the bed');
+  }
+});
+
+test('plates are laid out as neat rows that share one left edge', async () => {
+  const r = await build({});
+  for (const title of ['Modules - port side down', 'Number strips - 2 colour']) {
+    const p = r.plates.find(q => q.title === title);
+    const rows = new Map();
+    for (const e of p.entries) { const k = Math.round(e.y); rows.set(k, Math.min(rows.get(k) ?? Infinity, e.x - e.item.w / 2)); }
+    const lefts = [...rows.values()];
+    assert(Math.max(...lefts) - Math.min(...lefts) < 0.01, title + ': rows start at ' + lefts.join(', '));
+  }
+});
+
+test('case hinges and locks: the defaults give back the original parts, other counts stay closed', async () => {
+  const wasm = await loadManifold();
+  const toM = m => { const x = new wasm.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); x.merge(); return new wasm.Manifold(x); };
+  assert.deepEqual(unitPositions(3), [-87.36, 0, 87.36]);
+  assert.deepEqual(unitPositions(1), [0]);
+  for (const kind of ['base', 'lid']) {
+    const s = parseStl(await readAsset('../../parts/case/3-lane-' + kind + '.stl'));
+    const mesh = { positions: Float64Array.from(s.vertProperties), indices: s.triVerts };
+    const again = caseFeatures(wasm, mesh, kind, { force: true });
+    const a = toM(mesh), b = toM(again);
+    const diff = a.subtract(b).volume() + b.subtract(a).volume();
+    assert(diff < 2, kind + ': rebuilt at 5 hinges and 3 locks differs from the original by ' + diff.toFixed(2) + ' mm3');
+    for (const [hinges, locks] of [[1, 0], [3, 2], [4, 6]]) assert(isClosed(caseFeatures(wasm, mesh, kind, { hinges, locks })), kind + ' ' + hinges + ' hinges ' + locks + ' locks');
+  }
+});
+
+test('one clasp is printed for each lock, and none without a case', async () => {
+  const only = { modules: { count: 0 }, strips: { enabled: false }, caps: { f: 0, m: 0 }, fitTest: { enabled: false } };
+  const clasps = r => r.plates.filter(p => p.title === 'Case clasps').reduce((n, p) => n + p.entries.length, 0);
+  let r = await build({ ...only, case: { lanes: 2, hinges: 3, locks: 2 } });
+  assert(r.ok, JSON.stringify(r.problems));
+  assert.equal(clasps(r), 2);
+  assert.deepEqual(checkPlates(r.plates, PRINTERS.bambu256), []);
+  for (const p of r.plates) for (const e of p.entries) for (const q of e.item.parts) assert(isClosed(q.mesh), p.title + ' / ' + e.item.name);
+  r = await build({ ...only, case: { lanes: 2, locks: 0 } });
+  assert.equal(clasps(r), 0);
+  r = await build({ ...only, case: { lanes: 0, locks: 4 }, accessories: { endCapF: 1 } });
+  assert.equal(clasps(r), 0);
+  assert.equal(r.config.case.hinges, 5);
 });

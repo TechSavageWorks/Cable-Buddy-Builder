@@ -68,6 +68,53 @@ function shelfPack(items, printer, blocks) {
   return plates;
 }
 
+// Neat grid: rows that all start at the same left edge, the whole group centred on the bed and moved
+// only as far as it must to stay clear of the blocked corner and the prime tower spot. Rows are filled
+// from the front; each part sits centred in its row's depth. Returns null when a plate's group cannot
+// be placed this way (the shelf packer then takes over).
+function gridPack(items, printer, blocks) {
+  const [W, D] = printer.bed, uw = W - 2 * EDGE, ud = D - 2 * EDGE;
+  const rows = [];
+  for (const it of items) {
+    if (it.w > uw || it.d > ud) return null;
+    const r = rows[rows.length - 1];
+    if (r && r.w + GAP + it.w <= uw + 1e-6) { r.items.push(it); r.w += GAP + it.w; r.d = Math.max(r.d, it.d); }
+    else rows.push({ items: [it], w: it.w, d: it.d });
+  }
+  // Rows onto plates, as many as fit the bed's depth.
+  const groups = [];
+  let cur = [], h = 0;
+  for (const r of rows) {
+    const nh = cur.length ? h + GAP + r.d : r.d;
+    if (cur.length && nh > ud + 1e-6) { groups.push(cur); cur = [r]; h = r.d; } else { cur.push(r); h = nh; }
+  }
+  if (cur.length) groups.push(cur);
+  const plates = [];
+  for (const g of groups) {
+    const bw = Math.max(...g.map(r => r.w)), bh = g.reduce((a, r) => a + r.d, 0) + GAP * (g.length - 1);
+    const entries = [];
+    let y = 0;
+    for (const r of g) {
+      let x = 0;
+      for (const it of r.items) { entries.push({ item: it, x: x + it.w / 2, y: y + r.d / 2 }); x += it.w + GAP; }
+      y += r.d + GAP;
+    }
+    const rects = entries.map(e => [e.x - e.item.w / 2, e.y - e.item.d / 2, e.x + e.item.w / 2, e.y + e.item.d / 2]);
+    // Offsets of the group on a 0.5 mm grid, nearest the centred spot first.
+    const cx = (W - bw) / 2, cy = (D - bh) / 2;
+    let best = null;
+    for (let oy = EDGE; oy + bh <= D - EDGE + 1e-6; oy += 0.5) for (let ox = EDGE; ox + bw <= W - EDGE + 1e-6; ox += 0.5) {
+      const dist = (ox - cx) ** 2 + (oy - cy) ** 2;
+      if (best && dist >= best.dist) continue;
+      if (rects.every(r => fits([r[0] + ox, r[1] + oy, r[2] + ox, r[3] + oy], printer, blocks))) best = { dist, ox, oy };
+    }
+    if (!best) return null;
+    entries.forEach(e => { e.x += best.ox; e.y += best.oy; });
+    plates.push(entries);
+  }
+  return plates;
+}
+
 // Move a plate's parts together towards the middle of the bed, as far as they stay clear.
 function centre(entries, printer, blocks) {
   const [W, D] = printer.bed;
@@ -125,10 +172,12 @@ export function layoutPlates(groups, printer = PRINTERS.bambu256) {
     const blocks = blockedRects(printer, g.multiColour);
     const items = g.items.map(it => normalise(it));
     if (g.sort) items.sort((a, b) => b.d - a.d || b.w - a.w);   // deepest first packs mixed parts into fewer rows
-    let packed = shelfPack(items, printer, blocks);
+    let packed = gridPack(items, printer, blocks);
+    const neat = !!packed;
+    if (!packed) packed = shelfPack(items, printer, blocks);
     if (!packed) packed = items.map(it => placeAlone(it, printer, blocks) || (() => { throw new Error(it.name + ' does not fit the ' + printer.bed.join(' x ') + ' mm bed.'); })());
     packed.forEach((entries, i) => {
-      centre(entries, printer, blocks);
+      if (!neat) centre(entries, printer, blocks);
       const title = g.title + (packed.length > 1 ? ' (' + (i + 1) + ' of ' + packed.length + ')' : '');
       plates.push({ title, multiColour: !!g.multiColour, entries, tower: towerSpot(entries, printer) });
     });

@@ -7,6 +7,7 @@ import { layoutPlates, checkPlates, PRINTERS } from './layout.mjs';
 import { writeProject, loadBaseSettings } from './bambu.mjs';
 import { readAsset, parseStl, transformMesh, meshVolume } from './mesh.mjs';
 import { ACCESSORIES, normaliseAccessories } from './accessories.mjs';
+import { caseFeatures, HINGES, LOCKS } from './case.mjs';
 
 export const DEFAULT_CONFIG = Object.freeze({
   params: {},
@@ -14,7 +15,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   strips: { enabled: true, start: 1, numbering: 'oddEven', prefix: '', style: 'twoColour', blanks: 0 },
   caps: { f: 1, m: 1 },
   fitTest: { enabled: true, gaps: null },
-  case: { lanes: 3, clasps: 3, dividers: 0, hingeTest: false },
+  case: { lanes: 3, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false },
   accessories: {},
   colours: { body: '#5E43B7', strip: '#FFFFFF', numbers: '#000000' },
   printer: 'bambu256',
@@ -39,7 +40,7 @@ export function normaliseConfig(c = {}) {
     },
     caps: { f: int(c.caps?.f ?? d.caps.f, 0, 12, 1), m: int(c.caps?.m ?? d.caps.m, 0, 12, 1) },
     fitTest: { enabled: ft.enabled !== false, gaps: Array.isArray(ft.gaps) && ft.gaps.length ? ft.gaps.slice(0, 4).map(Number).filter(g => g >= 0.02 && g <= 0.6) : null },
-    case: { lanes: [0, 2, 3, 4, 6].includes(Number(k.lanes)) ? Number(k.lanes) : 0, clasps: int(k.clasps, 0, 12, 3), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest },
+    case: { lanes: [0, 2, 3, 4, 6].includes(Number(k.lanes)) ? Number(k.lanes) : 0, hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest },
     accessories: normaliseAccessories(c.accessories),
     colours: { body: colour(col.body, d.colours.body), strip: colour(col.strip, d.colours.strip), numbers: colour(col.numbers, d.colours.numbers) },
     printer: PRINTERS[c.printer] ? c.printer : d.printer,
@@ -83,6 +84,16 @@ async function filePart(folder, file) {
   return fileCache.get(rel);
 }
 const casePart = file => filePart('case', file);
+// A case base or lid with the chosen number of hinges and locks (cached: each change takes about a second).
+const featureCache = new Map();
+async function caseBody(wasm, file, k) {
+  const key = file + ':' + k.hinges + ':' + k.locks;
+  if (!featureCache.has(key)) {
+    if (featureCache.size > 8) featureCache.delete(featureCache.keys().next().value);
+    featureCache.set(key, casePart(file).then(mesh => caseFeatures(wasm, mesh, /lid$/.test(file) ? 'lid' : 'base', { hinges: k.hinges, locks: k.locks })));
+  }
+  return featureCache.get(key);
+}
 
 let shared = null;
 async function engine() {
@@ -144,7 +155,7 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
     groups.push({ title: 'Loop end caps', items });
   }
   const k = cfg.case;
-  const caseItem = async (file, name) => ({ name, extruder: C.body, settings: /lane-(base|lid)/.test(file) ? CASE_SETTINGS : {}, parts: [{ name: name.replace(/^Case /, ''), extruder: C.body, mesh: await casePart(file) }] });
+  const caseItem = async (file, name) => ({ name, extruder: C.body, settings: /lane-(base|lid)/.test(file) ? CASE_SETTINGS : {}, parts: [{ name: name.replace(/^Case /, ''), extruder: C.body, mesh: /lane-(base|lid)$/.test(file) ? await caseBody(wasm, file, k) : await casePart(file) }] });
   if (k.lanes) {
     const [b, l] = CASE_FILES[k.lanes];
     if (k.lanes === 2) groups.push({ title: 'Case 2-lane - base and lid', items: [await caseItem(b, 'Case 2-Lane Base'), await caseItem(l, 'Case 2-Lane Lid')] });
@@ -153,7 +164,8 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
       groups.push({ title: 'Case ' + k.lanes + '-lane lid', items: [await caseItem(l, 'Case ' + k.lanes + '-Lane Lid')] });
     }
   }
-  if (k.clasps) { const it = await caseItem('clasp', 'Case Clasp'); groups.push({ title: 'Case clasps', items: Array.from({ length: k.clasps }, (_, i) => ({ ...it, name: 'Clasp ' + (i + 1) })) }); }
+  const clasps = k.lanes ? k.locks : 0;   // one clasp for each lock
+  if (clasps) { const it = await caseItem('clasp', 'Case Clasp'); groups.push({ title: 'Case clasps', items: Array.from({ length: clasps }, (_, i) => ({ ...it, name: 'Clasp ' + (i + 1) })) }); }
   if (k.dividers) { const it = await caseItem('lane-divider', 'Case Lane Divider'); groups.push({ title: 'Case lane dividers', items: Array.from({ length: k.dividers }, (_, i) => ({ ...it, name: 'Lane Divider ' + (i + 1) })) }); }
   if (k.hingeTest) groups.push({ title: 'Case hinge test', items: [await caseItem('hinge-test-base', 'Hinge Test Base'), await caseItem('hinge-test-lid', 'Hinge Test Lid')] });
   const extras = [];

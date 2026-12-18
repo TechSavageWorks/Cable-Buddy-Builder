@@ -29,7 +29,7 @@ A Windows desktop app (Electron 44) that builds a print-ready Bambu Studio 3MF o
 
 ## Layout
 - `app/` the Electron app: `main.cjs` (window, protocol, IPC, updater), `preload.cjs`, `app.mjs` (UI), `viewer.mjs` (three.js view, plates, thumbnails), `index.html`, `styles.css`, `update-*.cjs` and `update-install.ps1` (updater).
-- `app/engine/` the build engine, also usable from Node: `params.mjs` (settings, limits, checks), `build.mjs` (what to build), `geometry.mjs` and `mesh.mjs` (manifold-3d), `text.mjs` (numbers from the bundled font), `layout.mjs` (plates), `bambu.mjs` (3MF writer, flush volumes), `accessories.mjs`, `worker.mjs`, `base/x1c-0.4-pla.json` (project settings).
+- `app/engine/` the build engine, also usable from Node: `params.mjs` (settings, limits, checks), `build.mjs` (what to build), `geometry.mjs` and `mesh.mjs` (manifold-3d), `text.mjs` (numbers from the bundled font), `layout.mjs` (plates), `bambu.mjs` (3MF writer, flush volumes), `stl.mjs` (STL writer), `case.mjs` (hinge and lock counts), `accessories.mjs`, `worker.mjs`, `base/x1c-0.4-pla.json` (project settings).
 - `parts/` STL inputs in print position (`base`, `case`, `accessories`) and the font with its licence.
 - `scripts/` layout check and its negative control, signing hook, update manifest, smoke test, `build-3mf.mjs` (CLI), `compare-reference.mjs`, `make-icon.py`.
 - `tests/` `node --test` suites: engine, desktop, updater.

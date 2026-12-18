@@ -48,6 +48,7 @@ node scripts/build-3mf.mjs out.3mf [config.json]
 ## Gotchas
 - Set `NODE_USE_SYSTEM_CA=0` before `node` or `npm` on the owner's PC; otherwise every start waits 60 to 120 s on the system certificate store.
 - Never list `node_modules/...` in `build.files`. electron-builder already adds production dependencies; listing them again put files into `app.asar` twice, the packaged `package.json` came out corrupt and the app quit at start with exit code 1 and no message. Use only `!node_modules/...` exclusions. A desktop test guards this.
+- Windows PowerShell started from PowerShell 7 (as the release steps do) inherits PowerShell 7's `PSModulePath` and cannot load `Get-AuthenticodeSignature`. `scripts/sign-windows.cjs` removes `PSModulePath` before its signature check; keep it that way.
 - Only one copy of the app runs per user (single-instance lock on the settings folder). A leftover `electron.exe` from a dev run makes the packaged app quit at once, and a stale copy holding the debug port makes CDP calls hang. Close every `electron.exe` before testing.
 - To drive the app in tests, start Electron with `--remote-debugging-port` from a background shell; `CableBuddyApp.ready` and `CableBuddyApp.busy` on `window` say when it is idle.
 - Do not run `bambu-studio.exe` (even `--help`) for checks while the owner has Bambu Studio open; it can disturb the open project. Check 3MF files structurally instead (`tests/engine.test.mjs`).

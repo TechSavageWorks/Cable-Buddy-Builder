@@ -72,3 +72,19 @@ test('the build file list never adds dependencies a second time', () => {
   assert(!files.some(f => /^node_modules\//.test(f)), 'node_modules may only appear in exclusions (!node_modules/...)');
   assert(files.includes('parts/**/*') && files.includes('app/**/*'));
 });
+
+test('the release signature check runs Windows PowerShell without PowerShell 7 module paths', () => {
+  // The first release run signed the app, then could not read the signature: Windows PowerShell inherited PowerShell 7's
+  // PSModulePath, failed to load its own Microsoft.PowerShell.Security, and the empty result stopped the build.
+  const { checkEnv } = require('../scripts/sign-windows.cjs');
+  const env = checkEnv({ PSModulePath: 'C:/Program Files/PowerShell/7/Modules', psmodulepath: 'x', PATH: 'p' }, 'a.exe');
+  assert.deepEqual(env, { PATH: 'p', CBB_SIGNED_FILE: 'a.exe' });
+});
+
+test('the release signature check reads a real signature from PowerShell 7', { skip: process.platform !== 'win32' && 'Windows only' }, () => {
+  const { readSignature } = require('../scripts/sign-windows.cjs');
+  const saved = process.env.PSModulePath;
+  process.env.PSModulePath = path.join(process.env.ProgramFiles || 'C:/Program Files', 'PowerShell', '7', 'Modules') + ';' + (saved || '');
+  try { assert.match(readSignature(process.execPath), /^Valid\|CN=/); }
+  finally { if (saved === undefined) delete process.env.PSModulePath; else process.env.PSModulePath = saved; }
+});

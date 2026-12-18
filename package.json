@@ -1,6 +1,6 @@
 {
   "name": "cable-buddy-builder",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Pick Cable Buddy parts, set the fit tolerances and get a print-ready Bambu Studio 3MF with every plate laid out.",
   "author": "TechSavage3D",
@@ -66,7 +66,8 @@
     },
     "portable": {
       "artifactName": "Cable_Buddy_Builder_${version}_Windows_${arch}.exe",
-      "requestExecutionLevel": "user"
+      "requestExecutionLevel": "user",
+      "splashImage": "assets/splash.bmp"
     },
     "publish": null,
     "copyright": "Copyright (c) 2026 TechSavage3D"

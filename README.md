@@ -100,7 +100,7 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 ## Getting started
 
 1. Download `Cable_Buddy_Builder_<version>_Windows_x64.exe` from the [latest release](https://github.com/TechSavageWorks/Cable-Buddy-Builder/releases/latest).
-2. Double-click it. It opens straight into the builder.
+2. Double-click it. A **Starting** picture shows while it unpacks itself, usually for a few seconds, then the builder opens.
 3. Under **What to print**, keep **Strip fit test** ticked and click **Save 3MF**.
 4. Open the file in Bambu Studio and print plate 1, **Strip fit test - print first**.
 5. Slide each test strip into the test block. Pick the one that goes in with a light push and stays put; its gap is printed on it.
@@ -137,7 +137,7 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 
 ## Updates and settings
 
-The app checks this repository's releases when it starts and every few minutes while open. When a newer version is out, a banner shows both version numbers and a one-line summary. Nothing downloads until you click **Download**, and nothing restarts until you click **Install and restart**. **Help > Check for updates** checks straight away.
+The app checks this repository's releases when it starts and every few minutes while open. When a newer version is out, a banner shows both version numbers and a one-line summary. Nothing downloads until you click **Download**, and nothing restarts until you click **Install and restart**. The app then closes, the **Starting** picture shows, and the new version opens; if it does not open within five minutes, the old version is put back. **Help > Check for updates** checks straight away.
 
 | What | Where |
 | --- | --- |
@@ -151,6 +151,7 @@ The app checks this repository's releases when it starts and every few minutes w
 - **The footer lists a problem and Save 3MF is greyed out:** the named settings cannot work together. Change one of them or click **Reset** beside it.
 - **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm.
 - **Bambu Studio asks about the printer or filaments:** keep the project's settings, or pick your own printer and filaments before slicing.
+- **The app takes a while to open:** it unpacks itself every time it starts and shows a **Starting** picture meanwhile. On a busy PC that can take a minute or more. Wait for it; opening it again does not make it faster.
 - **Windows SmartScreen warns about the download:** check that the publisher is James Paull. The app is signed; SmartScreen may still warn while the app is new.
 
 ## Development

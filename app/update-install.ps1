@@ -159,7 +159,7 @@ try {
   $env:CBB_HEALTH_TOKEN=$job.healthToken
   $child=Start-Process -FilePath $job.target -PassThru
   $healthy=$false
-  for($i=0;$i -lt 120;$i++){
+  for($i=0;$i -lt 300;$i++){
     Track-Children
     Start-Sleep -Seconds 1
     if(-not (Test-Path -LiteralPath $health -PathType Leaf)){continue}

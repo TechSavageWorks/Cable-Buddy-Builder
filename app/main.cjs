@@ -15,11 +15,12 @@ const { stagePath } = require('./update-staging.cjs');
 const { safeFilename, windowPreferences } = require('./desktop-policy.cjs');
 const { APP_ID, releaseUrl } = require('./update-core.cjs');
 const { resolveAppFile, CONTENT_SECURITY_POLICY } = require('./app-protocol.cjs');
+const { revealWhenDrawn } = require('./window-show.cjs');
 
 const preload = path.join(__dirname, 'preload.cjs');
 const ROOT = path.join(__dirname, '..');
 let mainWindow, updater, verifiedUpdate, stopSchedule, housekeepingTimer;
-let updatePhase = 'idle', downloadPromise, installPromise, presentation = null, healthTimer = null;
+let updatePhase = 'idle', downloadPromise, installPromise, presentation = null, healthTimer = null, revealWindow = null, windowPainted = false;
 
 app.setName('Cable Buddy Builder');
 app.setPath('userData', path.join(app.getPath('appData'), 'Cable Buddy Builder'));
@@ -211,7 +212,7 @@ async function writeWindowHealth() {
   try {
     const ready = await mainWindow.webContents.executeJavaScript("Boolean(document.readyState === 'complete' && window.CableBuddyApp && window.CableBuddyApp.ready)", true);
     if (!ready || !mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return false;
-    fs.writeFileSync(file, JSON.stringify({ token, version: app.getVersion(), pid: process.pid, windowVisible: true, rendererReady: true }), { flag: 'wx', mode: 0o600 });
+    fs.writeFileSync(file, JSON.stringify({ token, version: app.getVersion(), pid: process.pid, windowVisible: true, rendererReady: true, windowPainted }), { flag: 'wx', mode: 0o600 });
     return true;
   } catch (error) { return error.code === 'EEXIST'; }
 }
@@ -229,9 +230,8 @@ function createWindow() {
   const saved = loadWindowState();
   mainWindow = new BrowserWindow({ title: 'Cable Buddy Builder', width: 1400, height: 900, minWidth: 900, minHeight: 600,
     ...saved, backgroundColor: '#11161c', show: false, icon: path.join(ROOT, 'assets/icon.png'), webPreferences: windowPreferences(preload) });
-  if (saved.maximized) mainWindow.maximize();
   attachNavigationRules(mainWindow.webContents);
-  mainWindow.once('ready-to-show', () => { mainWindow?.show(); mainWindow?.focus(); });
+  revealWindow = revealWhenDrawn(mainWindow, { maximized: !!saved.maximized, onDrawn: () => { windowPainted = true; } });
   mainWindow.on('close', () => {
     try {
       fs.mkdirSync(app.getPath('userData'), { recursive: true });
@@ -240,7 +240,6 @@ function createWindow() {
   });
   mainWindow.on('closed', () => { mainWindow = null; clearInterval(healthTimer); });
   mainWindow.webContents.on('did-finish-load', () => {
-    if (!mainWindow.isVisible()) mainWindow.show();
     if (presentation) reportUpdate(presentation);
     if (process.env.CBB_HEALTH_FILE) healthTimer = setInterval(async () => { if (await writeWindowHealth()) clearInterval(healthTimer); }, 500);
   });
@@ -261,7 +260,7 @@ async function housekeeping() {
 const primaryInstance = app.requestSingleInstanceLock();
 if (!primaryInstance) app.quit();
 app.on('second-instance', () => {
-  if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); }
+  if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); if (mainWindow.isVisible()) { mainWindow.show(); mainWindow.focus(); } else revealWindow?.(); }
 });
 if (primaryInstance) app.whenReady().then(() => {
   lockDownSession(); registerIpc();

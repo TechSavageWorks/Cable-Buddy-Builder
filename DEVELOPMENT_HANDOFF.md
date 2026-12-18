@@ -1,7 +1,7 @@
 # Development handoff
 
 ## Current state
-- **Version:** 0.1.2, the latest release (published 2026-12-18): the 3D view keeps each view's camera (Assembled, Print plates) when settings change; Home or double-click fits it again. Print beds are see-through and the selected plate has a border. 0.1.1 was the first published beta (released 2026-12-18). 0.1.0 was built but never published: its release run stopped at the signature check, and its tag was removed.
+- **Version:** 0.1.3 (branch `feat/clear-start`): the portable EXE shows a Starting splash while it unpacks; the window appears once it has drawn (10 s fallback) instead of as an empty grey box; updates wait up to 5 minutes for the new version's window. 0.1.2 (published 2026-12-18): the 3D view keeps each view's camera (Assembled, Print plates) when settings change; Home or double-click fits it again. Print beds are see-through and the selected plate has a border. 0.1.1 was the first published beta (released 2026-12-18). 0.1.0 was built but never published: its release run stopped at the signature check, and its tag was removed.
 - **Repository and update feed:** `TechSavageWorks/Cable-Buddy-Builder` (public source and releases). The in-app updater reads `/releases/latest` and that release's `update-manifest.json`.
 - **Branches:** only `main`. `feat/first-beta` (0.1.0), `fix/sign-check` (0.1.1) and `fix/keep-view` (0.1.2, PR #4) were merged by fast-forwarding `main` to the tested commit, so each release reused that commit's CI result.
 - **Platform:** Windows 10 and 11, x64, one portable EXE. Electron 44.4.5, electron-builder 26.15.3, Node 22 in CI.
@@ -52,10 +52,13 @@ node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares engine
 | See-through beds and border highlight in Print plates, viewed from above and below (browser capture); README hero, plate and plates-dark recaptured | pass | c8aa338 (PR #4) |
 | Camera kept after a settings change in both views and across tab switches; old code snapped back (browser run, pixel compare); `npm run check` 41 pass, 1 skipped off Windows | pass | c8aa338 (PR #4); CI run 50398579211 on main |
 | Signed release 0.1.2: built, signed and smoke-tested by the release workflow, started by hand from `main` because this cloud session's git proxy refused the tag push (the workflow created tag v0.1.2 on the built commit); EXE sha256 `9d578300...2112` | pass | c8aa338, tag v0.1.2, release run 50398710632 |
+| Window shown only once drawn: a stand-in window with a fake clock stays hidden after the page loads, is shown when drawn, is maximized only then, is shown anyway 10 s after loading if it never draws, and stays hidden after closing; wiring, smoke and updater-wait checks; splash file check. The same three tests fail on 0.1.2's files (negative control). Desktop 13, updater 20 + 1 skipped off hosted Windows, layout check and its negative control | pass | `feat/clear-start` (0.1.3) |
+| Locally built portable EXE shows the Starting splash, centred at 640 x 360, from 0.3 s after launch until unpacking ends (5.1 s on an idle PC); the window path was not run locally because the owner's copy held the one-copy lock | pass | same |
 
 ## Approvals on record (history, not standing permission)
 - 2026-12-18: the owner asked for a Cable Buddy app of its own, in a new public repository, with code signing and full releases (push, PR, merge when green, tag and publish).
 - 2026-12-18: the owner approved deleting the unpublished `v0.1.0` tag after 0.1.1 shipped (done).
+- 2026-12-18: the owner approved making slow starts clearer (a Starting splash, the window shown only once drawn) as 0.1.3, after PR #5 merged.
 
 ## Releasing from a cloud session
 - The session's git proxy refuses tag pushes (HTTP 403). Start the release workflow from `main` instead (`workflow_dispatch`); it creates the `v<version>` tag on the built commit and checks it.

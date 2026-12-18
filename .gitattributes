@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+*.bmp binary
 *.stl binary
 *.ttf binary
 *.3mf binary

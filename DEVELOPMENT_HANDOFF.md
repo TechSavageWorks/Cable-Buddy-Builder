@@ -49,7 +49,6 @@ node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares engine
 | Azure sign-in (OIDC) and signing of `app/update-install.ps1` in the release workflow | pass | 5c14c9d, release run 50374566834 |
 | Signature check inside the build hook (Windows PowerShell started from PowerShell 7) | failed on 5c14c9d; fixed and tested in 0.1.1 | `tests/desktop.test.cjs` |
 | Signed release: James Paull signature on the app, `elevate.exe` and the portable EXE; packaged window smoke test; hosted copies byte-identical; EXE sha256 `93dd0b7a...f935` in the manifest and SHA256SUMS | pass | 3fcaaef, tag v0.1.1, release run 50381394340 |
-
 | Camera kept after a settings change in both views and across tab switches; old code snapped back (browser run, pixel compare); `npm run check` 41 pass, 1 skipped off Windows | pass | fix/keep-view, 2026-12-18 |
 
 ## Approvals on record (history, not standing permission)

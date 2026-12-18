@@ -314,7 +314,7 @@ async function showPlates() {
 // Every plate in the 3D view, as in Bambu Studio, and a numbered thumbnail for each down the right side.
 function drawPlate() {
   if (!full || !viewer) return;
-  const thumbs = viewer.showPlates(full.plates, config.colours, plateIndex);
+  const thumbs = viewer.showPlates(full.plates, config.colours, plateIndex, undefined, showingAll);
   const strip = $('plateStrip');
   const all = document.createElement('button');
   all.type = 'button'; all.className = 'plate-tile all'; all.textContent = 'All plates'; all.title = 'Show every plate';
@@ -332,7 +332,6 @@ function drawPlate() {
   });
   strip.replaceChildren(all, ...tiles);
   strip.hidden = false;
-  if (showingAll) viewer.showAllPlates(); // a redraw (theme, colours, new settings) keeps the All plates view
   markStrip();
 }
 
@@ -451,7 +450,7 @@ function helpDialog() {
     'Click Save 3MF. Open the file in Bambu Studio, check the filaments for each plate, then slice and print.',
   ]) { const li = document.createElement('li'); li.textContent = t; steps.append(li); }
   const keys = document.createElement('ul');
-  for (const t of ['Drag in the 3D view to turn it, right-drag to move it, use the wheel to zoom.', 'Double-click or press Home to fit the view. Arrow keys turn it when it has focus.', 'Page Up and Page Down step through the plates.', 'Ctrl+S saves the 3MF. F1 opens this guide.']) {
+  for (const t of ['Drag in the 3D view to turn it, right-drag to move it, use the wheel to zoom.', 'The view stays where you leave it when you change a setting. Double-click or press Home to fit it again. Arrow keys turn it when it has focus.', 'Page Up and Page Down step through the plates.', 'Ctrl+S saves the 3MF. F1 opens this guide.']) {
     const li = document.createElement('li'); li.textContent = t; keys.append(li);
   }
   const body = [steps, p('In the 3D view'), keys, p('Your choices are saved automatically and come back next time.')];

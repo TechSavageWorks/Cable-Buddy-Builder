@@ -1,5 +1,6 @@
 // 3D view: the assembled module, or every print plate side by side as in Bambu Studio's Prepare view.
 // Drag to turn, right-drag to move, wheel to zoom, double-click to fit. Draws only when something changes.
+// Each view (assembly, plates) keeps its own camera: a redraw after a settings change never moves it.
 import * as THREE from '../node_modules/three/build/three.module.js';
 import { columns } from './engine/bambu.mjs';
 
@@ -24,7 +25,7 @@ export class Viewer {
     this.camera.up.set(0, 0, 1);
     this.group = new THREE.Group(); this.scene.add(this.group);
     this.target = new THREE.Vector3(); this.dist = 300; this.theta = -2.2; this.phi = 1.0;
-    this.home = null; this.dirty = true; this.plates = null; this.onPick = null;
+    this.home = null; this.mode = null; this.views = {}; this.dirty = true; this.plates = null; this.onPick = null;
     this.raycaster = new THREE.Raycaster();
     this.bindControls();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
@@ -92,6 +93,17 @@ export class Viewer {
     if (o) this.onPick(o.userData.plate);
   }
 
+  cameraState() { return { target: this.target.clone(), dist: this.dist, theta: this.theta, phi: this.phi }; }
+
+  // Switch to a view and return the camera to keep for it: the current one on a redraw of the same view,
+  // the one left there last time when coming back, or null the first time (then the view is fitted).
+  enter(mode) {
+    if (this.mode === mode) return this.cameraState();
+    if (this.mode) this.views[this.mode] = this.cameraState();
+    this.mode = mode;
+    return this.views[mode] || null;
+  }
+
   clear() {
     for (const o of [...this.group.children]) { this.group.remove(o); dispose(o); }
     this.plates = null;
@@ -109,6 +121,7 @@ export class Viewer {
 
   // parts: the engine's preview parts (design frame). show: { strips: [keyPlus, keyMinus], twoColour, capF, capM, module }
   showAssembly(parts, colours, show) {
+    const keep = this.enter('assembly');
     this.clear();
     const add = (mesh, colour, matrix) => mesh && this.group.add(this.meshObject(mesh, colour, { matrix }));
     if (show.module && parts.module) add(parts.module, colours.body);
@@ -122,7 +135,7 @@ export class Viewer {
     });
     if (show.capF && parts.capF) add(parts.capF, colours.body);
     if (show.capM && parts.capM) add(parts.capM, colours.body);
-    this.frame(this.group, 0.8, false);
+    this.frame(this.group, 0.8, false, keep);
   }
 
   // One plate's bed, blocked corner, prime tower spot and parts, with the bed's front-left corner at (0, 0).
@@ -148,7 +161,9 @@ export class Viewer {
   }
 
   // Every plate in Bambu Studio's grid, a number and name in front of each. Returns a thumbnail for each plate.
-  showPlates(plates, colours, selected = 0, bed = [256, 256]) {
+  // all: Home and double-click fit the whole grid rather than the selected plate.
+  showPlates(plates, colours, selected = 0, bed = [256, 256], all = false) {
+    const keep = this.enter('plates');
     this.clear();
     const [W, D] = bed, cols = columns(plates.length) || 1, stride = [W * 1.2, D * 1.2];
     const thumbs = [];
@@ -166,7 +181,8 @@ export class Viewer {
       return { group: g, ring };
     });
     this.bed = bed;
-    this.selectPlate(selected, true);
+    this.selectPlate(selected, false);
+    if (all) this.frame(this.group, 0.9, true, keep); else if (this.plates[selected]) this.frame(this.plates[selected].group, 1.0, true, keep);
     return thumbs;
   }
 
@@ -180,23 +196,22 @@ export class Viewer {
 
   showAllPlates() { if (this.plates) this.frame(this.group, 0.9, true); }
 
-  frame(obj, scale = 1, plate = false) {
+  // Sets the fitted (home) camera for obj. Moves the camera there, or to keep when given.
+  frame(obj, scale = 1, plate = false, keep = null) {
     const box = new THREE.Box3().setFromObject(obj);
     if (box.isEmpty()) { this.dirty = true; return; }
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
-    this.target.copy(c);
     const fov = this.camera.fov * Math.PI / 180, fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect));
-    this.dist = r / Math.sin(fit / 2) * scale;
     // The assembled module is seen from its odd-numbered side, so those numbers read the right way up.
-    if (plate) { this.theta = -Math.PI / 2; this.phi = 0.62; } else { this.theta = 1.2; this.phi = 1.12; }
-    this.home = { target: c.clone(), dist: this.dist, theta: this.theta, phi: this.phi };
-    this.dirty = true;
+    this.home = { target: c, dist: r / Math.sin(fit / 2) * scale, theta: plate ? -Math.PI / 2 : 1.2, phi: plate ? 0.62 : 1.12 };
+    this.setCamera(keep || this.home);
   }
 
-  fit() {
-    if (!this.home) return;
-    this.target.copy(this.home.target); this.dist = this.home.dist; this.theta = this.home.theta; this.phi = this.home.phi; this.dirty = true;
+  setCamera(s) {
+    this.target.copy(s.target); this.dist = s.dist; this.theta = s.theta; this.phi = s.phi; this.dirty = true;
   }
+
+  fit() { if (this.home) this.setCamera(this.home); }
 
   refreshTheme() { this.dirty = true; }
 }

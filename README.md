@@ -117,7 +117,7 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 | Keys | What they do |
 | --- | --- |
 | Drag / right-drag / wheel | Turn, move and zoom the 3D view |
-| Double-click or Home | Fit the view |
+| Double-click or Home | Fit the view again (it otherwise stays where you leave it when you change a setting) |
 | Arrow keys | Turn the view when it has focus |
 | Page Up / Page Down | Previous or next plate |
 | Ctrl+S | Save 3MF |

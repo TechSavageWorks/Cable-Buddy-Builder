@@ -25,7 +25,7 @@ try {
     if(-not (Test-Path -LiteralPath $health -PathType Leaf)) { continue }
     $receipt=Get-Content -LiteralPath $health -Raw | ConvertFrom-Json
     if($receipt.token -ceq $nonce -and $receipt.version -eq $ExpectedVersion -and
-       $receipt.windowVisible -eq $true -and $receipt.rendererReady -eq $true -and
+       $receipt.windowVisible -eq $true -and $receipt.rendererReady -eq $true -and $receipt.windowPainted -eq $true -and
        (Get-Process -Id $receipt.pid -ErrorAction SilentlyContinue).MainWindowHandle -ne 0) {
       $accepted=$true
       break
@@ -36,6 +36,7 @@ try {
     if(Test-Path -LiteralPath $health -PathType Leaf) {
       $receiptText=Get-Content -LiteralPath $health -Raw
       Write-Host ('Health receipt bytes: '+$receiptText.Length)
+      Write-Host ('Window had drawn when it was shown: '+(($receiptText | ConvertFrom-Json).windowPainted -eq $true))
     }
     $running=@(Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Cable Buddy Builder*' -or $_.Name -like 'Cable_Buddy_Builder*' })
     foreach($p in $running) {

@@ -100,3 +100,55 @@ test('part STL saving takes only plain, unique .stl names into a new folder', ()
   const taken = new Set([path.join('C:', 'out', 'Cable Buddy STLs'), path.join('C:', 'out', 'Cable Buddy STLs (2)')]);
   assert.equal(freshFolder(path.join('C:', 'out'), 'Cable Buddy STLs', d => taken.has(d)), path.join('C:', 'out', 'Cable Buddy STLs (3)'));
 });
+
+// A stand-in for an Electron window: records what the app asks of it.
+function fakeWindow() {
+  const { EventEmitter } = require('node:events');
+  const win = new EventEmitter();
+  let visible = false, destroyed = false;
+  Object.assign(win, { webContents: new EventEmitter(), calls: [],
+    isVisible: () => visible, isDestroyed: () => destroyed,
+    show: () => { win.calls.push('show'); visible = true; }, maximize: () => { win.calls.push('maximize'); visible = true; },
+    focus: () => win.calls.push('focus'), destroy: () => { destroyed = true; win.emit('closed'); } });
+  return win;
+}
+
+test('the window appears once it has drawn, or 10 s after the page loaded if it never draws', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { revealWhenDrawn, SHOW_FALLBACK_MS } = require('../app/window-show.cjs');
+  assert.equal(SHOW_FALLBACK_MS, 10000);
+  let drawn = 0;
+  const a = fakeWindow(); revealWhenDrawn(a, { onDrawn: () => drawn++ });
+  a.webContents.emit('did-finish-load');
+  assert.deepEqual(a.calls, [], 'a loaded page that has not drawn yet stays hidden');
+  t.mock.timers.tick(2000); a.emit('ready-to-show');
+  assert.deepEqual(a.calls, ['show', 'focus']); assert.equal(drawn, 1);
+  t.mock.timers.tick(SHOW_FALLBACK_MS); assert.deepEqual(a.calls, ['show', 'focus'], 'shown once');
+  const b = fakeWindow(); revealWhenDrawn(b, { maximized: true });
+  b.webContents.emit('did-finish-load'); assert.deepEqual(b.calls, [], 'a maximized window is not maximized (and so shown) early');
+  b.emit('ready-to-show'); assert.deepEqual(b.calls, ['maximize', 'focus']);
+  const c = fakeWindow(); revealWhenDrawn(c);
+  c.webContents.emit('did-finish-load'); t.mock.timers.tick(SHOW_FALLBACK_MS - 1); assert.deepEqual(c.calls, []);
+  t.mock.timers.tick(1); assert.deepEqual(c.calls, ['show', 'focus'], 'a window that never draws is shown anyway');
+  const d = fakeWindow(); revealWhenDrawn(d);
+  d.webContents.emit('did-finish-load'); d.destroy(); t.mock.timers.tick(SHOW_FALLBACK_MS); assert.deepEqual(d.calls, []);
+});
+
+test('the app leaves showing its window to that rule, and the smoke test and updater allow for a slow start', () => {
+  const main = fs.readFileSync(path.join(root, 'app/main.cjs'), 'utf8');
+  assert(main.includes('revealWhenDrawn(mainWindow'));
+  const create = main.slice(main.indexOf('function createWindow'), main.indexOf('async function housekeeping'));
+  assert(!/mainWindow\??\.(show|maximize)\(\)/.test(create), 'createWindow must not show or maximize the window before it has drawn');
+  assert(/windowPainted \}\)/.test(main), 'the health receipt says whether the window had drawn');
+  assert(fs.readFileSync(path.join(root, 'scripts/windows-smoke.ps1'), 'utf8').includes('$receipt.windowPainted -eq $true'));
+  assert(fs.readFileSync(path.join(root, 'app/update-install.ps1'), 'utf8').includes('for($i=0;$i -lt 300;$i++)'), 'the updater waits up to 5 minutes for the new version');
+});
+
+test('the portable EXE shows a Starting picture while it unpacks', () => {
+  const portable = require('../package.json').build.portable;
+  assert.equal(portable.splashImage, 'assets/splash.bmp');
+  const bmp = fs.readFileSync(path.join(root, portable.splashImage));
+  assert.equal(bmp.toString('latin1', 0, 2), 'BM');
+  assert.equal(bmp.readUInt16LE(28), 24, 'the launcher shows 24-bit bitmaps');
+  assert.deepEqual([bmp.readInt32LE(18), Math.abs(bmp.readInt32LE(22))], [640, 360]);
+});

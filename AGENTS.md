@@ -28,10 +28,10 @@ A Windows desktop app (Electron 44) that builds a print-ready Bambu Studio 3MF o
 - `parts/case` holds only our own re-modelled case. Never add third-party case files to this repository.
 
 ## Layout
-- `app/` the Electron app: `main.cjs` (window, protocol, IPC, updater), `preload.cjs`, `app.mjs` (UI), `viewer.mjs` (three.js view, plates, thumbnails), `index.html`, `styles.css`, `update-*.cjs` and `update-install.ps1` (updater).
+- `app/` the Electron app: `main.cjs` (window, protocol, IPC, updater), `preload.cjs`, `app.mjs` (UI), `viewer.mjs` (three.js view, plates, thumbnails), `window-show.cjs` (when the window appears), `index.html`, `styles.css`, `update-*.cjs` and `update-install.ps1` (updater).
 - `app/engine/` the build engine, also usable from Node: `params.mjs` (settings, limits, checks), `build.mjs` (what to build), `geometry.mjs` and `mesh.mjs` (manifold-3d), `text.mjs` (numbers from the bundled font), `layout.mjs` (plates), `bambu.mjs` (3MF writer, flush volumes), `stl.mjs` (STL writer), `case.mjs` (hinge and lock counts), `accessories.mjs`, `worker.mjs`, `base/x1c-0.4-pla.json` (project settings).
 - `parts/` STL inputs in print position (`base`, `case`, `accessories`) and the font with its licence.
-- `scripts/` layout check and its negative control, signing hook, update manifest, smoke test, `build-3mf.mjs` (CLI), `compare-reference.mjs`, `make-icon.py`.
+- `scripts/` layout check and its negative control, signing hook, update manifest, smoke test, `build-3mf.mjs` (CLI), `compare-reference.mjs`, `make-icon.py`, `make-splash.py` (writes `assets/splash.bmp`).
 - `tests/` `node --test` suites: engine, desktop, updater.
 - `.github/workflows/` `ci.yml`, `release.yml`, `delete-merged-branches.yml` (shared).
 - Root allowlist (enforced by `scripts/check-layout.cjs`): .github, .gitignore, .gitattributes, AGENTS.md, CLAUDE.md, DEVELOPMENT_HANDOFF.md, README.md, app, assets, docs, parts, scripts, tests, package.json, package-lock.json.
@@ -49,6 +49,7 @@ node scripts/build-3mf.mjs out.3mf [config.json]
 - Set `NODE_USE_SYSTEM_CA=0` before `node` or `npm` on the owner's PC; otherwise every start waits 60 to 120 s on the system certificate store.
 - Never list `node_modules/...` in `build.files`. electron-builder already adds production dependencies; listing them again put files into `app.asar` twice, the packaged `package.json` came out corrupt and the app quit at start with exit code 1 and no message. Use only `!node_modules/...` exclusions. A desktop test guards this.
 - Windows PowerShell started from PowerShell 7 (as the release steps do) inherits PowerShell 7's `PSModulePath` and cannot load `Get-AuthenticodeSignature`. `scripts/sign-windows.cjs` removes `PSModulePath` before its signature check; keep it that way.
+- The portable EXE unpacks itself to `%TEMP%` on every start and deletes that folder when the app quits (electron-builder's `portable.nsi`; it cannot be kept). Its splash, `assets/splash.bmp`, covers the wait. `app/window-show.cjs` shows the window only once it has drawn, with a 10 s fallback; never show or maximize it earlier, or a busy PC shows an empty grey window. The smoke test requires `windowPainted` in the health receipt.
 - Only one copy of the app runs per user (single-instance lock on the settings folder). A leftover `electron.exe` from a dev run makes the packaged app quit at once, and a stale copy holding the debug port makes CDP calls hang. Close every `electron.exe` before testing.
 - To drive the app in tests, start Electron with `--remote-debugging-port` from a background shell; `CableBuddyApp.ready` and `CableBuddyApp.busy` on `window` say when it is idle.
 - Do not run `bambu-studio.exe` (even `--help`) for checks while the owner has Bambu Studio open; it can disturb the open project. Check 3MF files structurally instead (`tests/engine.test.mjs`).

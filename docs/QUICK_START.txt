@@ -1,6 +1,7 @@
 Cable Buddy Builder - quick start
 
-1. Double-click "Cable Buddy Builder.exe". No install is needed.
+1. Double-click "Cable Buddy Builder.exe". No install is needed. A "Starting"
+   picture shows while it unpacks itself; on a busy PC that can take a minute.
 2. Keep "Strip fit test" ticked and click "Save 3MF".
 3. Open the file in Bambu Studio and print plate 1, the strip fit test.
 4. Slide each test strip into the test block. Pick the one that goes in with a

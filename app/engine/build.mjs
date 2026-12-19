@@ -11,11 +11,11 @@ import { caseFeatures, HINGES, LOCKS } from './case.mjs';
 
 export const DEFAULT_CONFIG = Object.freeze({
   params: {},
-  modules: { count: 4, orientation: 'portDown' },
+  modules: { enabled: true, count: 4, orientation: 'portDown' },
   strips: { enabled: true, start: 1, numbering: 'oddEven', prefix: '', style: 'twoColour', blanks: 0 },
   caps: { f: 1, m: 1 },
   fitTest: { enabled: true, gaps: null },
-  case: { lanes: 3, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false },
+  case: { enabled: true, lanes: 3, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false },
   accessories: {},
   colours: { body: '#5E43B7', strip: '#FFFFFF', numbers: '#000000' },
   printer: 'bambu256',
@@ -32,7 +32,10 @@ export function normaliseConfig(c = {}) {
   const ft = { ...d.fitTest, ...(c.fitTest || {}) }, col = { ...d.colours, ...(c.colours || {}) };
   return {
     params: clampParams(c.params || {}),
-    modules: { count: int(m.count, 0, 24, 4), orientation: m.orientation === 'portUp' ? 'portUp' : 'portDown' },
+    // Each part group has its own Print tick box; the count or size is kept while it is off.
+    // Settings from before the tick boxes turned a group off with 0 modules or No case.
+    modules: { enabled: typeof c.modules?.enabled === 'boolean' ? c.modules.enabled : Number(m.count) !== 0,
+      count: Number(m.count) >= 1 ? int(m.count, 1, 24, 4) : d.modules.count, orientation: m.orientation === 'portUp' ? 'portUp' : 'portDown' },
     strips: {
       enabled: s.enabled !== false, start: int(s.start, 0, 9999, 1), numbering: s.numbering === 'inOrder' ? 'inOrder' : 'oddEven',
       prefix: String(s.prefix || '').replace(/[^0-9A-Za-z\-]/g, '').slice(0, 3), style: s.style === 'engraved' ? 'engraved' : 'twoColour',
@@ -40,12 +43,17 @@ export function normaliseConfig(c = {}) {
     },
     caps: { f: int(c.caps?.f ?? d.caps.f, 0, 12, 1), m: int(c.caps?.m ?? d.caps.m, 0, 12, 1) },
     fitTest: { enabled: ft.enabled !== false, gaps: Array.isArray(ft.gaps) && ft.gaps.length ? ft.gaps.slice(0, 4).map(Number).filter(g => g >= 0.02 && g <= 0.6) : null },
-    case: { lanes: [0, 2, 3, 4, 6].includes(Number(k.lanes)) ? Number(k.lanes) : 0, hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest },
+    case: { enabled: typeof c.case?.enabled === 'boolean' ? c.case.enabled : Number(k.lanes) !== 0,
+      lanes: [2, 3, 4, 6].includes(Number(k.lanes)) ? Number(k.lanes) : d.case.lanes, hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest },
     accessories: normaliseAccessories(c.accessories),
     colours: { body: colour(col.body, d.colours.body), strip: colour(col.strip, d.colours.strip), numbers: colour(col.numbers, d.colours.numbers) },
     printer: PRINTERS[c.printer] ? c.printer : d.printer,
   };
 }
+
+// What is printed: a group whose Print box is off prints nothing.
+export const moduleCount = cfg => cfg.modules.enabled ? cfg.modules.count : 0;
+export const caseLanes = cfg => cfg.case.enabled ? cfg.case.lanes : 0;
 
 // The fit test strips: the chosen end gap and the ones around it, as in fit_batch.py (0.10 to 0.25 around 0.15).
 export function fitGaps(cfg) {
@@ -59,7 +67,7 @@ export function stripPlan(cfg) {
   const out = [], s = cfg.strips;
   if (!s.enabled) return out;
   const label = n => s.prefix + n;
-  for (let m = 0; m < cfg.modules.count; m++) {
+  for (let m = 0; m < moduleCount(cfg); m++) {
     const base = s.start + 12 * m;
     const sets = s.numbering === 'oddEven'
       ? [[0, 2, 4, 6, 8, 10], [1, 3, 5, 7, 9, 11]]
@@ -114,8 +122,8 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   for (const s of previewOnly ? plan.slice(0, 2) : plan) if (!(s.key in strips)) strips[s.key] = s.labels;
   if (previewOnly && !plan.length) strips.preview = null;
   const parts = await buildParts(wasm, font, cfg.params, {
-    module: cfg.modules.count > 0 && (previewOnly || cfg.modules.orientation === 'portDown'),
-    moduleSupported: cfg.modules.count > 0 && !previewOnly && cfg.modules.orientation === 'portUp',
+    module: moduleCount(cfg) > 0 && (previewOnly || cfg.modules.orientation === 'portDown'),
+    moduleSupported: moduleCount(cfg) > 0 && !previewOnly && cfg.modules.orientation === 'portUp',
     strips, capF: cfg.caps.f > 0 || previewOnly, capM: cfg.caps.m > 0 || previewOnly, fitTest: previewOnly ? null : gaps, bare: previewOnly,
   });
 
@@ -131,12 +139,12 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
     for (const s of parts.fitStrips) items.push({ name: 'Fit test strip ' + s.gap.toFixed(2), extruder: C.body, settings: STRIP_SETTINGS, parts: [{ name: 'Strip', extruder: C.body, mesh: orient(s, ORIENT.faceDown) }] });
     groups.push({ title: 'Strip fit test - print first', items });
   }
-  if (cfg.modules.count) {
+  if (moduleCount(cfg)) {
     const up = cfg.modules.orientation === 'portUp';
     const mesh = up ? orient(parts.moduleSupported, ORIENT.backDown) : orient(parts.module, ORIENT.portDown);
     groups.push({
       title: up ? 'Modules - port side up, snap-off supports' : 'Modules - port side down',
-      items: Array.from({ length: cfg.modules.count }, (_, i) => ({ name: 'Module ' + (i + 1), extruder: C.body, settings: {}, parts: [{ name: 'Module', extruder: C.body, mesh }] })),
+      items: Array.from({ length: moduleCount(cfg) }, (_, i) => ({ name: 'Module ' + (i + 1), extruder: C.body, settings: {}, parts: [{ name: 'Module', extruder: C.body, mesh }] })),
     });
   }
   if (plan.length) {
@@ -148,27 +156,28 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
     });
     groups.push({ title: two ? 'Number strips - 2 colour' : 'Number strips - 1 colour', multiColour: two && plan.some(s => s.labels), items });
   }
-  if (cfg.caps.f || cfg.caps.m) {
-    const items = [];
+  // Loop end caps go with the other end caps and attachments.
+  const extras = [];
+  {
+    const items = extras;
     for (let i = 0; i < cfg.caps.f; i++) items.push({ name: 'Loop End Cap F' + (cfg.caps.f > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', extruder: C.body, mesh: orient(parts.capF, ORIENT.backDown) }] });
     for (let i = 0; i < cfg.caps.m; i++) items.push({ name: 'Loop End Cap M' + (cfg.caps.m > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', extruder: C.body, mesh: orient(parts.capM, ORIENT.backDown) }] });
-    groups.push({ title: 'Loop end caps', items });
   }
   const k = cfg.case;
   const caseItem = async (file, name) => ({ name, extruder: C.body, settings: /lane-(base|lid)/.test(file) ? CASE_SETTINGS : {}, parts: [{ name: name.replace(/^Case /, ''), extruder: C.body, mesh: /lane-(base|lid)$/.test(file) ? await caseBody(wasm, file, k) : await casePart(file) }] });
-  if (k.lanes) {
-    const [b, l] = CASE_FILES[k.lanes];
-    if (k.lanes === 2) groups.push({ title: 'Case 2-lane - base and lid', items: [await caseItem(b, 'Case 2-Lane Base'), await caseItem(l, 'Case 2-Lane Lid')] });
+  const lanes = caseLanes(cfg);
+  if (lanes) {
+    const [b, l] = CASE_FILES[lanes];
+    if (lanes === 2) groups.push({ title: 'Case 2-lane - base and lid', items: [await caseItem(b, 'Case 2-Lane Base'), await caseItem(l, 'Case 2-Lane Lid')] });
     else {
-      groups.push({ title: 'Case ' + k.lanes + '-lane base', items: [await caseItem(b, 'Case ' + k.lanes + '-Lane Base')] });
-      groups.push({ title: 'Case ' + k.lanes + '-lane lid', items: [await caseItem(l, 'Case ' + k.lanes + '-Lane Lid')] });
+      groups.push({ title: 'Case ' + lanes + '-lane base', items: [await caseItem(b, 'Case ' + lanes + '-Lane Base')] });
+      groups.push({ title: 'Case ' + lanes + '-lane lid', items: [await caseItem(l, 'Case ' + lanes + '-Lane Lid')] });
     }
   }
-  const clasps = k.lanes ? k.locks : 0;   // one clasp for each lock
+  const clasps = lanes ? k.locks : 0;   // one clasp for each lock, and dividers, only with a case
   if (clasps) { const it = await caseItem('clasp', 'Case Clasp'); groups.push({ title: 'Case clasps', items: Array.from({ length: clasps }, (_, i) => ({ ...it, name: 'Clasp ' + (i + 1) })) }); }
-  if (k.dividers) { const it = await caseItem('lane-divider', 'Case Lane Divider'); groups.push({ title: 'Case lane dividers', items: Array.from({ length: k.dividers }, (_, i) => ({ ...it, name: 'Lane Divider ' + (i + 1) })) }); }
+  if (lanes && k.dividers) { const it = await caseItem('lane-divider', 'Case Lane Divider'); groups.push({ title: 'Case lane dividers', items: Array.from({ length: k.dividers }, (_, i) => ({ ...it, name: 'Lane Divider ' + (i + 1) })) }); }
   if (k.hingeTest) groups.push({ title: 'Case hinge test', items: [await caseItem('hinge-test-base', 'Hinge Test Base'), await caseItem('hinge-test-lid', 'Hinge Test Lid')] });
-  const extras = [];
   for (const a of ACCESSORIES) {
     const n = cfg.accessories[a.key];
     if (!n) continue;

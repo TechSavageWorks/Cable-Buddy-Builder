@@ -81,7 +81,7 @@ test('the default project builds, lays out cleanly and writes a complete 3MF', a
   const r = await build({});
   assert(r.ok, JSON.stringify(r.problems));
   assert.deepEqual(r.plates.map(p => p.title), ['Strip fit test - print first', 'Modules - port side down', 'Number strips - 2 colour',
-    'Loop end caps', 'Case 3-lane base', 'Case 3-lane lid', 'Case clasps']);
+    'Case 3-lane base', 'Case 3-lane lid', 'Case clasps', 'Attachments']);
   assert.deepEqual(checkPlates(r.plates, PRINTERS.bambu256), []);
   for (const p of r.plates) for (const e of p.entries) for (const q of e.item.parts) assert(isClosed(q.mesh), p.title + ' / ' + e.item.name);
   const z = unzipSync(r.bytes);
@@ -188,4 +188,17 @@ test('loop cap M keeps the Velcro strap path open below its outer wall', async (
     vols.push(cap.volume());
   }
   assert(vols[0] > vols[1] + 5, 'the printed cap has its snap-off support, the view shows the cap without it');
+});
+
+test('modules and the case have Print tick boxes that keep their count and size', async () => {
+  // Settings from before the tick boxes: 0 modules or No case turn the group off and keep a usable count.
+  let c = normaliseConfig({ modules: { count: 0 }, case: { lanes: 0, dividers: 2 } });
+  assert.deepEqual([c.modules.enabled, c.modules.count, c.case.enabled, c.case.lanes], [false, 4, false, 3]);
+  c = normaliseConfig({ modules: { count: 6 }, case: { lanes: 4 } });
+  assert.deepEqual([c.modules.enabled, c.modules.count, c.case.enabled, c.case.lanes], [true, 6, true, 4]);
+  c = normaliseConfig({ modules: { enabled: false, count: 6 }, case: { enabled: false, lanes: 4 } });
+  assert.deepEqual([c.modules.count, c.case.lanes, stripPlan(c).length], [6, 4, 0], 'turned off, the count and size are kept');
+  const r = await build({ modules: { enabled: false, count: 6 }, case: { enabled: false, lanes: 4, dividers: 2 }, caps: { f: 1, m: 0 }, fitTest: { enabled: false } });
+  assert(r.ok, JSON.stringify(r.problems));
+  assert.deepEqual(r.plates.map(p => p.title), ['Attachments'], 'no modules, strips, case, clasps or dividers');
 });

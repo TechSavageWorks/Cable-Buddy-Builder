@@ -4,7 +4,7 @@
 // v2 module, and the two that print port side up carry the same snap-off support.
 
 export const ACCESSORY_GROUPS = [
-  { id: 'caps', title: 'Label end caps', help: 'Plain end caps for the ends of a module chain. Print them in any colour, or emboss a label on them in Bambu Studio. They also make quick fit test prints.' },
+  { id: 'caps', title: 'End caps', help: 'Caps for the ends of a module chain. Loop end caps add a tab with a hole for hanging the chain. The plain and long caps can carry a label embossed in Bambu Studio, and make quick fit test prints.' },
   { id: 'adapters', title: 'Link and extension adapters', help: 'Join more modules together, or space two modules further apart.' },
   { id: 'fibre', title: 'SFP and LC fibre', help: 'Hold SFP transceivers and LC fibre connectors alongside the RJ45 modules.' },
   { id: 'hangers', title: 'Hanger adapters', help: 'Hang a module chain by its ends.' },

@@ -32,9 +32,10 @@
     <section class="panel" id="panel" aria-label="Settings">
       <div class="card">
         <h2>What to print</h2>
+        <label class="check"><input type="checkbox" id="modulesOn"> Print modules</label>
         <div class="row">
           <label for="modCount">Modules <button type="button" class="tip" data-tip="One module holds 12 cables. The app numbers the strips across all of them.">?</button></label>
-          <div class="stepper" data-for="modCount"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="modCount" type="number" min="0" max="24" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+          <div class="stepper" data-for="modCount"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="modCount" type="number" min="1" max="24" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
         </div>
         <div class="row stack">
           <span class="label">Module print side <button type="button" class="tip" data-tip="Port side down prints with no supports. Port side up gives the port face a smooth top finish and adds a thin snap-off support under the connector tongue.">?</button></span>
@@ -42,14 +43,6 @@
             <button type="button" role="radio" data-value="portDown">Port side down</button>
             <button type="button" role="radio" data-value="portUp">Port side up</button>
           </div>
-        </div>
-        <div class="row">
-          <label for="capF">Loop end caps F <button type="button" class="tip" data-tip="Fits the tongue end of a module chain and adds a tab with a 16 mm hole for hanging it on a hook, nail or carabiner.">?</button></label>
-          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="capF" type="number" min="0" max="12" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
-        </div>
-        <div class="row">
-          <label for="capM">Loop end caps M <button type="button" class="tip" data-tip="Fits the slot end of a module chain, with the same hanging tab. It prints with a thin snap-off support under its tongue.">?</button></label>
-          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="capM" type="number" min="0" max="12" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
         </div>
         <label class="check"><input type="checkbox" id="fitTest"> Strip fit test <button type="button" class="tip" data-tip="A short pocket block and four short strips with different end gaps. Print it first, then set the strip end gap to the strip that slides in best.">?</button></label>
       </div>
@@ -88,10 +81,10 @@
 
       <div class="card">
         <h2>Case</h2>
+        <label class="check"><input type="checkbox" id="caseOn"> Print the case</label>
         <div class="row">
           <label for="lanes">Case size</label>
           <select id="lanes">
-            <option value="0">No case</option>
             <option value="2">2 lanes</option>
             <option value="3">3 lanes</option>
             <option value="4">4 lanes</option>
@@ -116,7 +109,7 @@
 
       <details class="card" id="accCard" open>
         <summary><h2>Attachments</h2><span class="changed-count" id="accCount"></span></summary>
-        <p class="group-help">The original Cable Buddy end caps and adapters. They join v1 and v2 modules alike.</p>
+        <p class="group-help">End caps, adapters and other parts for the ends of a module chain. They join v1 and v2 modules alike.</p>
         <div id="accList"></div>
         <div class="acc-actions">
           <button type="button" class="btn small" id="accAll">One of each</button>

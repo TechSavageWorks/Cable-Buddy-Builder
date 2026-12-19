@@ -1,6 +1,6 @@
 // The window: settings panel, live 3D preview, print plates and saving the 3MF.
 import { PARAMS, GROUPS, DEFAULTS, problems as paramProblems } from './engine/params.mjs';
-import { DEFAULT_CONFIG, normaliseConfig, stripPlan } from './engine/build.mjs';
+import { DEFAULT_CONFIG, normaliseConfig, stripPlan, moduleCount, caseLanes } from './engine/build.mjs';
 import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
 import { stlFiles } from './engine/stl.mjs';
@@ -62,6 +62,8 @@ const plainInputs = {
 const checks = {
   fitTest: [c => c.fitTest.enabled, (c, v) => { c.fitTest.enabled = v; }],
   stripsOn: [c => c.strips.enabled, (c, v) => { c.strips.enabled = v; }],
+  modulesOn: [c => c.modules.enabled, (c, v) => { c.modules.enabled = v; }],
+  caseOn: [c => c.case.enabled, (c, v) => { c.case.enabled = v; }],
   hingeTest: [c => c.case.hingeTest, (c, v) => { c.case.hingeTest = v; }],
 };
 const segments = {
@@ -113,28 +115,47 @@ function bindControls() {
   });
 }
 
+// The loop end caps are built by the engine (their tab follows the Loop end caps settings), but they are
+// listed with the other end caps. Their steppers use data-step, so plainInputs drives them.
+const LOOP_CAPS = [
+  { id: 'capF', name: 'Loop end cap F', help: 'Fits the tongue end of a module chain and adds a tab with a 16 mm hole for hanging it on a hook, nail or carabiner.' },
+  { id: 'capM', name: 'Loop end cap M', help: 'Fits the slot end of a module chain, with the same hanging tab and a slot beside it for the Velcro strap. It prints with a thin snap-off support under its tongue.' },
+];
+function stepperRow(id, name, help) {
+  const row = document.createElement('div'); row.className = 'row';
+  const label = document.createElement('label'); label.htmlFor = id; label.textContent = name;
+  if (help) label.append(' ', tipButton(help));
+  const stepper = document.createElement('div'); stepper.className = 'stepper';
+  const minus = document.createElement('button'); minus.type = 'button'; minus.textContent = '-'; minus.setAttribute('aria-label', 'Fewer ' + name);
+  const input = document.createElement('input'); Object.assign(input, { type: 'number', id, min: 0, max: 12, step: 1 });
+  const plus = document.createElement('button'); plus.type = 'button'; plus.textContent = '+'; plus.setAttribute('aria-label', 'More ' + name);
+  stepper.append(minus, input, plus); row.append(label, stepper);
+  return { row, minus, input, plus };
+}
+
 function buildAccessories() {
   const host = $('accList');
   for (const g of ACCESSORY_GROUPS) {
     const h = document.createElement('div'); h.className = 'acc-group'; h.textContent = g.title;
     h.append(' ', tipButton(g.help)); host.append(h);
+    if (g.id === 'caps') for (const l of LOOP_CAPS) {
+      const r = stepperRow(l.id, l.name, l.help);
+      r.minus.dataset.step = '-1'; r.plus.dataset.step = '1';
+      host.append(r.row);
+    }
     for (const a of ACCESSORIES.filter(x => x.group === g.id)) {
-      const row = document.createElement('div'); row.className = 'row';
-      const label = document.createElement('label'); label.htmlFor = 'acc_' + a.key; label.textContent = a.name;
-      if (a.help) label.append(' ', tipButton(a.help));
-      const stepper = document.createElement('div'); stepper.className = 'stepper';
-      const minus = document.createElement('button'); minus.type = 'button'; minus.textContent = '-'; minus.setAttribute('aria-label', 'Fewer ' + a.name);
-      const input = document.createElement('input'); Object.assign(input, { type: 'number', id: 'acc_' + a.key, min: 0, max: 12, step: 1 });
-      const plus = document.createElement('button'); plus.type = 'button'; plus.textContent = '+'; plus.setAttribute('aria-label', 'More ' + a.name);
-      stepper.append(minus, input, plus); row.append(label, stepper); host.append(row);
+      const { row, minus, input, plus } = stepperRow('acc_' + a.key, a.name, a.help); host.append(row);
       const set = v => edit(c => { c.accessories = { ...c.accessories, [a.key]: v }; });
       minus.addEventListener('click', () => set(config.accessories[a.key] - 1));
       plus.addEventListener('click', () => set(config.accessories[a.key] + 1));
       input.addEventListener('change', () => set(Number(input.value)));
     }
   }
-  $('accAll').addEventListener('click', () => edit(c => { c.accessories = Object.fromEntries(ACCESSORIES.map(a => [a.key, Math.max(1, c.accessories[a.key])])); }));
-  $('accNone').addEventListener('click', () => edit(c => { c.accessories = {}; }));
+  $('accAll').addEventListener('click', () => edit(c => {
+    c.accessories = Object.fromEntries(ACCESSORIES.map(a => [a.key, Math.max(1, c.accessories[a.key])]));
+    c.caps = { f: Math.max(1, c.caps.f), m: Math.max(1, c.caps.m) };
+  }));
+  $('accNone').addEventListener('click', () => edit(c => { c.accessories = {}; c.caps = { f: 0, m: 0 }; }));
 }
 
 function buildParamCards() {
@@ -197,9 +218,11 @@ function render() {
   for (const [id, key] of Object.entries(colourInputs)) $(id).value = config.colours[key].toLowerCase();
   const stripControls = ['startNum', 'prefix', 'blanks'].map($).concat([...$('numbering').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
   for (const el of stripControls) el.disabled = !config.strips.enabled;
-  const caseOn = !!config.case.lanes;
-  for (const id of ['hinges', 'locks']) for (const el of [$(id), ...$(id).parentElement.querySelectorAll('button')]) el.disabled = !caseOn;
-  $('claspNote').textContent = !caseOn ? 'Choose a case size to set its hinges and locks.'
+  const stepper = id => [$(id), ...$(id).parentElement.querySelectorAll('button')];
+  for (const el of [...stepper('modCount'), ...$('modOrient').querySelectorAll('button')]) el.disabled = !config.modules.enabled;
+  const caseOn = config.case.enabled;
+  for (const el of [$('lanes'), ...['hinges', 'locks', 'dividers'].flatMap(stepper)]) el.disabled = !caseOn;
+  $('claspNote').textContent = !caseOn ? 'No case. Tick Print the case to print one.'
     : config.case.locks ? config.case.locks + ' clasp' + (config.case.locks > 1 ? 's' : '') + ', one for each lock.' : 'No locks, so no clasps.';
 
   const bad = new Set(paramProblems(config.params).map(x => x.key));
@@ -216,12 +239,12 @@ function render() {
     document.querySelector('details[data-group="' + g.id + '"] .changed-count').textContent = changed ? changed + ' changed' : '';
   }
 
-  let accTotal = 0;
+  let accTotal = config.caps.f + config.caps.m;
   for (const a of ACCESSORIES) { $('acc_' + a.key).value = config.accessories[a.key]; accTotal += config.accessories[a.key]; }
   $('accCount').textContent = accTotal ? accTotal + ' chosen' : '';
   const plan = stripPlan(config), labelled = plan.filter(s => s.labels);
   $('stripSummary').textContent = !config.strips.enabled ? 'No number strips.'
-    : !plan.length ? 'Add modules to number their ports.'
+    : !plan.length ? 'Tick Print modules to number their ports.'
     : plan.length + ' strip' + (plan.length > 1 ? 's' : '') + (labelled.length ? ': ' + labelled.slice(0, 4).map(s => s.name.replace('Strip ', '')).join(', ') + (labelled.length > 4 ? ' and ' + (labelled.length - 4) + ' more' : '') : '') + '.';
   renderSummary();
 }
@@ -231,15 +254,14 @@ const round = v => Math.round(v * 1000) / 1000;
 function partCounts() {
   const c = config, plan = stripPlan(c), out = [];
   if (c.fitTest.enabled) out.push('fit test');
-  if (c.modules.count) out.push(c.modules.count + ' module' + (c.modules.count > 1 ? 's' : ''));
+  const mods = moduleCount(c), lanes = caseLanes(c);
+  if (mods) out.push(mods + ' module' + (mods > 1 ? 's' : ''));
   if (plan.length) out.push(plan.length + ' strip' + (plan.length > 1 ? 's' : ''));
-  const caps = c.caps.f + c.caps.m;
-  if (caps) out.push(caps + ' end cap' + (caps > 1 ? 's' : ''));
-  if (c.case.lanes) out.push(c.case.lanes + '-lane case');
-  if (c.case.lanes && c.case.locks) out.push(c.case.locks + ' clasp' + (c.case.locks > 1 ? 's' : ''));
-  if (c.case.dividers) out.push(c.case.dividers + ' divider' + (c.case.dividers > 1 ? 's' : ''));
+  if (lanes) out.push(lanes + '-lane case');
+  if (lanes && c.case.locks) out.push(c.case.locks + ' clasp' + (c.case.locks > 1 ? 's' : ''));
+  if (lanes && c.case.dividers) out.push(c.case.dividers + ' divider' + (c.case.dividers > 1 ? 's' : ''));
   if (c.case.hingeTest) out.push('hinge test');
-  const acc = ACCESSORIES.reduce((n, a) => n + c.accessories[a.key], 0);
+  const acc = ACCESSORIES.reduce((n, a) => n + c.accessories[a.key], c.caps.f + c.caps.m);
   if (acc) out.push(acc + ' attachment' + (acc > 1 ? 's' : ''));
   return out;
 }
@@ -496,7 +518,7 @@ function dialog(title, body, buttons) {
 function helpDialog() {
   const steps = document.createElement('ol');
   for (const t of [
-    'Choose what to print on the left: how many modules, the number strips, loop end caps and the case.',
+    'Choose what to print on the left: how many modules, the number strips and the case. End caps, adapters and the other attachments are in Attachments.',
     'Print the strip fit test first. Each test strip has its end gap printed on it. Slide each one into the test block and pick the one that goes in with a light push and stays put.',
     'Open Strip fit and set Strip end gap to that number. Turn the fit test off.',
     'Look over the Assembled view (the Show chips above it hide or show each part), then Print plates. Pick a plate from the numbered list on the right, or click it in the view. The red corner on each plate is the area Bambu printers keep clear.',

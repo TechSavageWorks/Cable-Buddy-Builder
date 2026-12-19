@@ -35,11 +35,11 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 </table>
 
 ### Choose what to print
-- **Modules:** 0 to 24, printed port side down (no supports) or port side up.
+- **Modules:** 1 to 24, printed port side down (no supports) or port side up. Untick **Print modules** to leave them out and keep the count.
 - **Number strips:** first number, an optional prefix such as `A`, odd and even or in-order numbering, two-colour or engraved style, and blank strips.
-- **Loop end caps:** F and M caps with a tab and a 16 mm hole for hanging a chain of modules. On cap M the tab keeps a 15 mm slot open beside the cap, so the Velcro strap still passes under the tongue.
-- **Case:** 2, 3, 4 or 6 lanes, 1 to 5 hinges and 0 to 6 locks spread evenly along the case (one clasp is printed for each lock), lane dividers and a small hinge test. 5 hinges and 3 locks is the original case.
-- **Attachments:** the original end caps and long end caps, link and extension adapters, the LC fibre adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once.
+- **Loop end caps** (in **Attachments**, with the other end caps): F and M caps with a tab and a 16 mm hole for hanging a chain of modules. On cap M the tab keeps a 15 mm slot open beside the cap, so the Velcro strap still passes under the tongue.
+- **Case:** 2, 3, 4 or 6 lanes, 1 to 5 hinges and 0 to 6 locks spread evenly along the case (one clasp is printed for each lock), lane dividers and a small hinge test. 5 hinges and 3 locks is the original case. Untick **Print the case** to leave it out and keep its settings.
+- **Attachments:** the loop end caps, the original end caps and long end caps, link and extension adapters, the LC fibre adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once.
 
 ### Set the fit
 - **Strip fit test:** a small block and test strips with their gap printed on them. Print it first.
@@ -75,7 +75,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <details>
 <summary><b>Attachments, dark theme</b></summary>
 <br>
-<img src="docs/images/attachments-dark.png" alt="The Attachments card listing end caps, adapters, SFP and LC parts and hanger adapters with a count for each" width="900">
+<img src="docs/images/attachments-dark.png" alt="The Attachments card listing loop end caps, end caps, adapters, SFP and LC parts and hanger adapters with a count for each" width="900">
 </details>
 
 ## Download

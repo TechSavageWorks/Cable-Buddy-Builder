@@ -65,7 +65,7 @@ export function normaliseConfig(c = {}) {
 export const moduleCount = cfg => cfg.modules.enabled ? cfg.modules.count : 0;
 export const caseLanes = cfg => cfg.case.enabled ? cfg.case.lanes : 0;
 
-// The fit test strips: the chosen end gap and the ones around it, as in fit_batch.py (0.10 to 0.25 around 0.15).
+// The fit test strips: the chosen end gap and the ones around it, from 0.05 below to 0.10 above (0.20 to 0.35 around the default 0.25).
 export function fitGaps(cfg) {
   if (cfg.fitTest.gaps) return cfg.fitTest.gaps;
   const g = cfg.params.StripGap;

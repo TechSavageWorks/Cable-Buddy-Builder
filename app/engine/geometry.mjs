@@ -112,6 +112,15 @@ function moduleCuts(T, d) {
 }
 
 // ---------------------------------------------------------------- strips (CableBuddy_Strips.py)
+// 45 degree chamfers on the two short edges of the numbered face (x = cx -+ half, y = yf), the whole strip height.
+// The face prints on the bed, where the first layer spreads; these edges meet the narrow mouth of the pocket.
+function footChamfers(T, c, cx, half, yf, z0, h) {
+  if (!(c > 0)) return null;
+  const xe = cx + half, r = [[xe - c - 1, yf + 1], [xe + 3, yf - c - 3], [xe + 3, yf + 1]];
+  const l = r.map(([x, y]) => [2 * cx - x, y]).reverse();
+  return T.union([T.prismXY(r, z0 - 1, h + 2), T.prismXY(l, z0 - 1, h + 2)]);
+}
+
 // The universal strip, built in the +Y pocket. It fits either side: in the -Y pocket it is turned over.
 // look.turn turns each number clockwise (0, 90, 180 or 270 degrees). look.flip makes a strip that reads
 // the right way from the other side: the numbers run the other way along it and are turned half round.
@@ -132,6 +141,8 @@ async function strip(T, d, labels, font, look = {}) {
     const top = T.prismYZ([[yb + c + 1, ztop + 1], [yb - 1, ztop + 1], [yb - 1, ztop - c - 1]], x0, len);
     body = T.k(body.subtract(T.union([bottom, top])));
   }
+  const foot = footChamfers(T, d.StripFootChamfer, F.CX, lf / 2, yf, z0, h);
+  if (foot) body = T.k(body.subtract(foot));
   let numbers = null;
   if (labels && labels.some(Boolean)) {
     const depth = d.StripEngrave, cutters = [], inlays = [];
@@ -228,6 +239,8 @@ async function fitStrip(T, d, gap, font) {
     const c = d.StripLeadIn;
     body = T.k(body.subtract(T.prismYZ([[yb + c + 1, floor - 1], [yb - 1, floor + c + 1], [yb - 1, floor - 1]], -h - 2, 2 * h + 4)));
   }
+  const foot = footChamfers(T, d.StripFootChamfer, 0, hf, yf, floor, sh);
+  if (foot) body = T.k(body.subtract(foot));
   const o = labelOutline(font, gap.toFixed(2), 6 / ONE_FIT, 2 * hf - 2);
   const contours = o.contours.map(c => c.map(([u, v]) => [-u, v]).reverse());
   const cutter = T.k(T.k(T.section(contours).extrude(0.3 + 0.6)).transform(mat4([[1, 0, 0], [0, 0, -1], [0, 1, 0]], [0, yf + 0.3, floor + sh / 2 - 3])));

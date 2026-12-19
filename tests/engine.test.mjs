@@ -17,7 +17,7 @@ const plain = m => ({ positions: Float64Array.from(m.vertProperties), indices: m
 test('every default is inside its range and gives no problems', () => {
   for (const p of PARAMS) assert(p.def >= p.min && p.def <= p.max, p.key);
   assert.deepEqual(problems(clampParams({})), []);
-  assert.deepEqual(clampParams({ StripGap: 9, LoopHole: 'x' }).StripGap, 0.40);
+  assert.deepEqual(clampParams({ StripGap: 9, LoopHole: 'x' }).StripGap, 0.60);
   assert.equal(clampParams({ LoopHole: 'x' }).LoopHole, DEFAULTS.LoopHole);
 });
 
@@ -49,7 +49,7 @@ test('plate columns follow Bambu Studio', () => {
 test('strips are numbered odd and even per module, with a prefix', () => {
   const cfg = normaliseConfig({ modules: { count: 2 }, strips: { prefix: 'A', start: 13 } });
   assert.deepEqual(stripPlan(cfg).map(s => s.name), ['Strip A13-A23', 'Strip A14-A24', 'Strip A25-A35', 'Strip A26-A36']);
-  assert.deepEqual(fitGaps(cfg), [0.1, 0.15, 0.2, 0.25]);
+  assert.deepEqual(fitGaps(cfg), [0.2, 0.25, 0.3, 0.35]);
 });
 
 test('every shipped part file is a closed mesh', async () => {
@@ -282,4 +282,21 @@ test('the top and bottom strips turn their numbers separately; old single-turn s
   assert(height(bottom) > height(top) + 3, height(bottom) + ' vs ' + height(top));
   assert.deepEqual(stripPlan(normaliseConfig({ modules: { count: 1 }, strips: { turn: 180 } })).map(s => s.turn), [180, 180]);
   assert.deepEqual(stripPlan(normaliseConfig({ modules: { count: 1 }, strips: { turn: 90, turnBottom: 270 } })).map(s => s.turn), [90, 270]);
+});
+
+test('strips leave end room in the pocket and the face ends are chamfered for the first layer', async () => {
+  const d = derive(clampParams({})), yf = 12.5 - d.StripRecess;
+  // Square to the dovetail slope each end has 0.25 mm; along the strip that is 0.31 mm, 0.61 mm in all.
+  assert(d.PocketLength - d.StripBackLength > 0.6, String(d.PocketLength - d.StripBackLength));
+  const r = await build({ modules: { count: 1 }, fitTest: { enabled: false } }, { previewOnly: true });
+  assert(r.ok, JSON.stringify(r.problems));
+  const body = r.parts['strip:n1-3-5-7-9-11'].body, p = body.positions;
+  let face = 0, all = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    const dx = Math.abs(p[i] - F.CX);
+    all = Math.max(all, dx);
+    if (Math.abs(p[i + 1] - yf) < 1e-3) face = Math.max(face, dx);
+  }
+  assert(Math.abs(face - (d.StripFrontLength / 2 - d.StripFootChamfer)) < 0.01, 'face ends cut back by the chamfer: ' + face);
+  assert(Math.abs(all - d.StripBackLength / 2) < 0.01, 'the back keeps its full length: ' + all);
 });

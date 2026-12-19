@@ -11,8 +11,10 @@ export const GROUPS = [
 ];
 
 export const PARAMS = [
-  { key: 'StripGap', group: 'fit', label: 'Strip end gap', def: 0.15, min: 0.05, max: 0.40, step: 0.01,
+  { key: 'StripGap', group: 'fit', label: 'Strip end gap', def: 0.25, min: 0.05, max: 0.60, step: 0.01,
     help: 'Gap at each dovetail end of a strip, square to the slope. Bigger slides in more easily; smaller holds tighter. The fit test prints this value and the ones around it.' },
+  { key: 'StripFootChamfer', group: 'fit', label: 'Face end chamfer', def: 0.30, min: 0.00, max: 0.60, step: 0.05,
+    help: 'Chamfer on the two short edges of the numbered face. The face prints on the bed, where the first layer spreads a little; without it the strip ends bind in the pocket mouth and the strip bows out.' },
   { key: 'StripBackGap', group: 'fit', label: 'Gap behind the strip', def: 0.10, min: 0.00, max: 0.30, step: 0.01,
     help: 'Space between the back of the strip and the pocket wall.' },
   { key: 'StripRecess', group: 'fit', label: 'Strip face recess', def: 0.10, min: 0.00, max: 0.30, step: 0.01,

@@ -153,7 +153,7 @@ The app checks this repository's releases when it starts and every few minutes w
 ## Troubleshooting
 
 - **The footer lists a problem and Save 3MF is greyed out:** the named settings cannot work together. Change one of them or click **Reset** beside it.
-- **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm.
+- **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm. A strip that bows out in the middle is too long: raise the gap.
 - **Bambu Studio asks about the printer or filaments:** keep the project's settings, or pick your own printer and filaments before slicing.
 - **The app takes a while to open:** it unpacks itself every time it starts and shows a **Starting** picture meanwhile. On a busy PC that can take a minute or more. Wait for it; opening it again does not make it faster.
 - **Windows SmartScreen warns about the download:** check that the publisher is James Paull. The app is signed; SmartScreen may still warn while the app is new.

@@ -100,15 +100,54 @@ function moduleCuts(T, d) {
     const yc = surface - s * 0.5;
     cuts.push(T.box(F.CX - d.PushSlotLength / 2, yc - d.PushSlotWidth / 2, F.SLOT_Z0, d.PushSlotLength, d.PushSlotWidth,
       d.PocketFloor + (F.BACK_Z - F.SLOT_Z0) + 0.1));
-    const dd = d.DetentDepth;
-    cuts.push(T.prismYZ([[yb + s * 0.1, F.ZC - (dd + 0.1)], [yb + s * 0.1, F.ZC + dd + 0.1], [yb - s * dd, F.ZC]],
+    const dd = d.DetentDepth, keys = keyOffsets(d), centre = keys.includes(0);
+    if (!centre) cuts.push(T.prismYZ([[yb + s * 0.1, F.ZC - (dd + 0.1)], [yb + s * 0.1, F.ZC + dd + 0.1], [yb - s * dd, F.ZC]],
       F.CX - d.DetentLength / 2, d.DetentLength));
+    for (const k of keys) cuts.push(keyChannel(T, d, F.CX + k * F.PITCH, yb, s, F.ZC, zf + F.POCKET_CUT, k === 0));
     const leg = depth + F.OVERSHOOT - d.PocketLipFlat, yc2 = surface + s * F.OVERSHOOT, yi = yc2 - s * leg;
     const lipLen = L - 2 * slope * depth;
     cuts.push(T.prismYZ([[yi, zf], [yc2, zf], [yc2, zf - leg]], F.CX - lipLen / 2, lipLen));
   }
   cuts.push(tongueCut(T));
   return T.union(cuts);
+}
+
+// ---------------------------------------------------------------- centre keys
+// Dovetail keys on the strip back slide down channels in the pocket wall and hold the strip in at the middle.
+// Keys sit behind the walls between ports (x = cx + k * PITCH). Behind the middle wall the module is hollow
+// from about z -9.5 and 1 mm back, so a key stops at KeyLength (at most 8.5) round the strip centre.
+export function keyOffsets(d) {
+  return [[], [0], [-1, 1], [-2, 0, 2]][Math.round(d.KeyCount)] || [];
+}
+// A key on a strip whose back is at yb (+Y frame: the key points to -y), centred at (xc, zc).
+function stripKey(T, d, xc, yb, zc, bump) {
+  const s = d.DovetailSlope, kd = d.KeyDepth, hw = t => d.KeyWidth / 2 + s * t;
+  const kb = zc - d.KeyLength / 2, kt = zc + d.KeyLength / 2;
+  let key = T.prismXY([[xc - hw(-0.05), yb + 0.05], [xc + hw(-0.05), yb + 0.05], [xc + hw(kd), yb - kd], [xc - hw(kd), yb - kd]], kb, kt - kb);
+  if (bump) {
+    const bh = d.DetentDepth + d.KeyGap - d.BumpClear, yk = yb - kd;
+    if (bh > 0) key = T.k(key.add(T.prismYZ([[yk + 0.05, zc - (bh + 0.05)], [yk + 0.05, zc + bh + 0.05], [yk - bh, zc]], xc - d.BumpLength / 2, d.BumpLength)));
+  }
+  const x0 = xc - 10, ends = T.union([
+    T.prismYZ([[yb + 1, kb - 1], [yb - 4, kb + 4], [yb - 4, kb - 1]], x0, 20),
+    T.prismYZ([[yb + 1, kt + 1], [yb - 4, kt - 4], [yb - 4, kt + 1]], x0, 20),
+  ]);
+  return T.k(key.subtract(ends));
+}
+// The channel for that key in a pocket whose back wall is at yw, facing s (+1: the pocket opens to +y).
+// t is the distance behind the wall; the strip back is StripBackGap in front of it.
+function keyChannel(T, d, xc, yw, s, zc, ztop, groove) {
+  const sl = d.DovetailSlope, bg = d.StripBackGap, g = d.KeyGap, kd = d.KeyDepth;
+  const tc = kd - bg + g, hw = t => d.KeyWidth / 2 + sl * (t + bg) + g * d.SlopeK, y = t => yw - s * t;
+  const kb = zc - d.KeyLength / 2, zb = kb - g * Math.SQRT2;   // the 45 degree end runs z = zb + (t + bg)
+  let cut = T.prismXY([[xc - hw(-0.5), y(-0.5)], [xc + hw(-0.5), y(-0.5)], [xc + hw(tc), y(tc)], [xc - hw(tc), y(tc)]], zb - 3, ztop - zb + 3);
+  const lo = zb + (-1 + bg), hi = zb + (tc + 2 + bg);
+  cut = T.k(cut.subtract(T.prismYZ([[y(-1), lo], [y(tc + 2), hi], [y(tc + 2), zb - 5], [y(-1), zb - 5]], xc - 10, 20)));
+  if (groove) {
+    const dd = d.DetentDepth, yc = y(tc);
+    cut = T.union([cut, T.prismYZ([[yc + s * 0.1, zc - (dd + 0.1)], [yc + s * 0.1, zc + dd + 0.1], [yc - s * dd, zc]], xc - d.DetentLength / 2, d.DetentLength)]);
+  }
+  return cut;
 }
 
 // ---------------------------------------------------------------- strips (CableBuddy_Strips.py)
@@ -130,7 +169,9 @@ async function strip(T, d, labels, font, look = {}) {
   const z0 = F.BACK_Z + d.PocketFloor, h = d.StripHeight, ztop = z0 + h;
   const yb = 12.5 - (d.StripRecess + d.StripThick), yf = 12.5 - d.StripRecess;
   let body = T.prismXY([[F.CX - lb / 2, yb], [F.CX + lb / 2, yb], [F.CX + lf / 2, yf], [F.CX - lf / 2, yf]], z0, h);
-  if (d.BumpHeight > 0) {
+  const keys = keyOffsets(d);
+  for (const k of keys) body = T.k(body.add(stripKey(T, d, F.CX + k * F.PITCH, yb, F.ZC, k === 0)));
+  if (d.BumpHeight > 0 && !keys.includes(0)) {
     const bh = d.BumpHeight;
     const bump = T.prismYZ([[yb + 0.05, F.ZC - (bh + 0.05)], [yb + 0.05, F.ZC + bh + 0.05], [yb - bh, F.ZC]], F.CX - d.BumpLength / 2, d.BumpLength);
     body = T.k(body.add(bump));
@@ -221,6 +262,7 @@ function fitBlock(T, d) {
     const pts = [[cx - PB_BACK, YS - depth], [cx + PB_BACK, YS - depth], [cx + PB_OUT, YS + F.OVERSHOOT], [cx - PB_OUT, YS + F.OVERSHOOT]];
     cuts.push(T.prismXY(pts.map(([x, y]) => [s * x, s * y]), floor, F.POCKET_CUT));
     cuts.push(T.box(s * cx - d.PushSlotLength / 2, s * (YS - 0.5) - d.PushSlotWidth / 2, -0.5, d.PushSlotLength, d.PushSlotWidth, floor + 0.6));
+    if (keyOffsets(d).length) cuts.push(keyChannel(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor + F.POCKET_CUT, false));
   }
   const leg = depth + F.OVERSHOOT - d.PocketLipFlat, half = PB_BACK - depth * slope;
   for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) {
@@ -235,6 +277,8 @@ async function fitStrip(T, d, gap, font) {
   const h = PB_S - gap * K, hf = h - d.StripThick * slope, floor = d.PocketFloor, sh = d.StripHeight;
   const yb = YS - d.StripRecess - d.StripThick, yf = YS - d.StripRecess;
   let body = T.prismXY([[-h, yb], [h, yb], [hf, yf], [-hf, yf]], floor, sh);
+  // The fit test carries one key in the middle (no snap), so it tries the key fit too.
+  if (keyOffsets(d).length) body = T.k(body.add(stripKey(T, d, 0, yb, floor + sh / 2, false)));
   if (d.StripLeadIn > 0) {
     const c = d.StripLeadIn;
     body = T.k(body.subtract(T.prismYZ([[yb + c + 1, floor - 1], [yb - 1, floor + c + 1], [yb - 1, floor - 1]], -h - 2, 2 * h + 4)));

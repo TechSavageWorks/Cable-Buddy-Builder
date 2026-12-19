@@ -300,3 +300,24 @@ test('strips leave end room in the pocket and the face ends are chamfered for th
   assert(Math.abs(face - (d.StripFrontLength / 2 - d.StripFootChamfer)) < 0.01, 'face ends cut back by the chamfer: ' + face);
   assert(Math.abs(all - d.StripBackLength / 2) < 0.01, 'the back keeps its full length: ' + all);
 });
+
+test('centre keys hold the middle of the strip in and clear the module in both pockets', async () => {
+  const w = await loadManifold();
+  const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
+  const parts = async params => {
+    const r = await build({ params, modules: { count: 1 }, fitTest: { enabled: false } }, {});
+    assert(r.ok, JSON.stringify(r.problems));
+    return { mod: man(r.parts.module), strip: man(r.parts['strip:n1-3-5-7-9-11'].body) };
+  };
+  const keyed = await parts({}), plain = await parts({ KeyCount: 0 });
+  // The -Y pocket takes the same strip turned over: 180 degrees about X through y -3, z ZC.
+  const turned = keyed.strip.transform([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, -6, 2 * F.ZC, 1]);
+  assert(keyed.mod.intersect(keyed.strip).volume() < 1e-6, 'the keyed strip clears the +Y pocket');
+  assert(keyed.mod.intersect(turned).volume() < 1e-6, 'and the -Y pocket');
+  // The key alone, pulled 0.5 mm straight out, catches on its channel (the 0.15 mm gap lets it move about 0.26 mm first).
+  const key = keyed.strip.subtract(plain.strip);
+  assert(key.volume() > 20, 'one key: ' + key.volume());
+  assert(keyed.mod.intersect(key.translate([0, 0.5, 0])).volume() > 0.5, 'the key holds the middle in');
+  // Keys off: the pocket wall behind the middle stays whole.
+  assert(plain.mod.volume() > keyed.mod.volume() + 20);
+});

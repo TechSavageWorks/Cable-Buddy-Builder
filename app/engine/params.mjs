@@ -3,6 +3,7 @@
 
 export const GROUPS = [
   { id: 'fit', title: 'Strip fit', help: 'How the number strips slide into the module pockets. Print the fit test first and set the strip end gap to the test strip that slides in best.' },
+  { id: 'key', title: 'Centre key', help: 'Dovetail keys on the back of each strip hold its middle in the pocket, so it cannot bow out.' },
   { id: 'snap', title: 'Snap', help: 'The bump on the back of each strip clicks into a groove in the pocket.' },
   { id: 'numbers', title: 'Numbers', help: 'Size and depth of the engraved port numbers.' },
   { id: 'loop', title: 'Loop end caps', help: 'The flat tab with a hole for hanging a module by its end.' },
@@ -25,6 +26,17 @@ export const PARAMS = [
     help: 'Thickness of a number strip. The pocket gets deeper to match.' },
   { key: 'StripLeadIn', group: 'fit', label: 'Lead-in chamfer', def: 0.40, min: 0.00, max: 0.80, step: 0.05,
     help: 'Chamfer on the top and bottom back edges of a strip, so either edge goes into the pocket first.' },
+
+  { key: 'KeyCount', group: 'key', label: 'Keys per strip', unit: '', def: 1, min: 0, max: 3, step: 1,
+    help: 'Dovetail keys on the back of each strip that slide down matching channels in the pocket wall and hold the middle of the strip in. 1 is one key in the middle, 2 puts one behind each of the walls either side of it, 3 is the middle and two further out. 0 turns them off.' },
+  { key: 'KeyWidth', group: 'key', label: 'Key width', def: 4.0, min: 2.5, max: 6.0, step: 0.1,
+    help: 'Width of a key where it leaves the back of the strip. It widens behind that at the dovetail slope.' },
+  { key: 'KeyDepth', group: 'key', label: 'Key depth', def: 1.0, min: 0.6, max: 1.4, step: 0.05,
+    help: 'How far a key stands out from the back of the strip. The channel in the pocket wall gets deeper to match.' },
+  { key: 'KeyLength', group: 'key', label: 'Key length', def: 8.0, min: 4.0, max: 8.5, step: 0.5,
+    help: 'Length of a key up the strip, centred on the strip. Both ends are cut at 45 degrees and the channel ends the same way, so it prints without support.' },
+  { key: 'KeyGap', group: 'key', label: 'Key gap', def: 0.15, min: 0.05, max: 0.40, step: 0.01,
+    help: 'Gap round each key in its channel, square to the slope. Bigger slides in more easily; smaller holds the middle tighter. The fit test uses it.' },
 
   { key: 'BumpClear', group: 'snap', label: 'Snap bump clearance', def: 0.20, min: 0.00, max: 0.60, step: 0.05,
     help: 'Clearance between the snap bump and the tip of the groove. Smaller gives a firmer click.' },

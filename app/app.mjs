@@ -205,7 +205,7 @@ function paramRow(prm) {
   reset.title = 'Back to ' + prm.def;
   const input = document.createElement('input'); input.type = 'number'; input.id = 'p_' + prm.key;
   Object.assign(input, { min: prm.min, max: prm.max, step: prm.step });
-  const unit = document.createElement('span'); unit.className = 'unit'; unit.textContent = /Slope/.test(prm.key) ? '' : 'mm';
+  const unit = document.createElement('span'); unit.className = 'unit'; unit.textContent = (prm.unit ?? (/Slope/.test(prm.key) ? '' : 'mm'));
   head.append(label, reset, input, unit);
   const range = document.createElement('input'); range.type = 'range';
   Object.assign(range, { min: prm.min, max: prm.max, step: prm.step }); range.setAttribute('aria-label', prm.label);

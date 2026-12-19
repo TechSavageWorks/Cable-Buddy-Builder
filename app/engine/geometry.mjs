@@ -12,9 +12,10 @@ export const F = Object.freeze({
   SURFACES: [[12.5, 1], [-18.5, -1]], OVERSHOOT: 0.5, POCKET_CUT: 15.5, SLOT_Z0: -14.5,
   MODULE_PITCH: 112.6, CAP_F_FACE: 275.3396, CAP_M_FACE: 266.2396,
   LOOP_OVERLAP: 0.6, LOOP_BRACE: 3.0, LOOP_CHAMFER_TOP: 0.6, LOOP_CHAMFER_BOTTOM: 0.4,
-  // The Velcro strap leaves cap M below its outer wall, round the bar under the tongue: 15 mm wide (y -10.5 to 4.45).
-  // The loop tab keeps a slot this far out from the face, so the strap still gets through.
-  STRAP_SLOT: 3.0, STRAP_HALF: 7.5,
+  // Below cap M's outer wall the plain end cap leaves the Velcro strap a way out round the bar under the tongue
+  // (x face to face + 0.97, y -10.5 to 4.45, z -14 to -10.78). A loop cap hangs the chain instead, so the owner
+  // had it closed (2026-12-19): the loop tab fills it up to the bar and the wall.
+  STRAP_FILL: { reach: 1.1, half: 7.7, top: -10.6 },
 });
 
 // The 45 degree cut under the middle of every connector tongue (tongue_cut.py). Fixed: every part keeps the same connector.
@@ -164,10 +165,10 @@ function loopTab(T, d, face, s) {
   const tab = T.prismXY(s > 0 ? pts : pts.slice().reverse(), z0, d.LoopTab);
   const brace = T.prismXZ([[face - s * ov, zt], [face + s * g, zt], [face - s * ov, zt + g + ov]], F.Y0 + r, 2 * r);
   let add = T.union([tab, brace]);
-  // Cap M: never close the strap path. The tab and brace stop short of it and join the cap beside it.
+  // Cap M: close the strap opening below the outer wall, joining the tab to the bar.
   if (s < 0) {
-    const x0 = face - F.STRAP_SLOT, x1 = face + ov + 0.1;
-    add = T.k(add.subtract(T.box(x0, F.Y0 - F.STRAP_HALF, z0 - 1, x1 - x0, 2 * F.STRAP_HALF, d.LoopTab + g + ov + 2)));
+    const f = F.STRAP_FILL, x0 = face - ov;
+    add = T.union([add, T.box(x0, F.Y0 - f.half, z0, face + f.reach - x0, 2 * f.half, f.top - z0)]);
   }
   const R = d.LoopHole / 2, ct = F.LOOP_CHAMFER_TOP, cb = F.LOOP_CHAMFER_BOTTOM;
   const hole = T.union([

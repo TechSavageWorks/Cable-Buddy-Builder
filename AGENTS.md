@@ -21,7 +21,7 @@ A Windows desktop app (Electron 44) that builds a print-ready Bambu Studio 3MF o
 - One look for every window: dialogs use the in-app themed dialog, never native message boxes. A visible UI change updates the README screenshots in the same PR.
 
 ## Print design rules (from the Cable Buddy project)
-- Never fill the space under a module tongue: it is the path for the Velcro strap.
+- Never fill the space under a module tongue: it is the path for the Velcro strap. One exception, by the owner's choice: loop end cap M closes its strap opening (`STRAP_FILL` in `geometry.mjs`).
 - No islands in any print orientation. Where a part needs support, model a thin snap-off support joined to the part (see `TongueSupportWall`).
 - Every module, cap and adapter uses the same connector, so any end fits any other.
 - No magnets and no hinge hardware; the case hinge and clasps are printed.

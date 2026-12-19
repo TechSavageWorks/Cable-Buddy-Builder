@@ -6,7 +6,7 @@ Read first, in this order: this file, [DEVELOPMENT_HANDOFF.md](DEVELOPMENT_HANDO
 A Windows desktop app (Electron 44) that builds a print-ready Bambu Studio 3MF of the Cable Buddy v2 patch-panel labels: modules, number strips, loop end caps, the hinged case, and the 14 original v1 attachments. The user picks parts and fit tolerances; the engine builds every mesh locally and lays the parts out on named plates.
 
 ## Working with the owner
-- The owner does not merge or release by hand. Push a `feat/` (or `fix/`, `docs/`, `chore/`) branch, open the PR, merge when CI is green, then tag and publish the signed release.
+- The owner does not merge or release by hand. Push a `feat/` (or `fix/`, `docs/`, `chore/`) branch, open the PR, merge when CI is green, then tag and publish the signed release. Merge with `scripts/ship.sh merge <pr>` and release with `scripts/ship.sh release`: `.claude/settings.json` allows exactly these, so the owner is not asked each time (owner request, 2026-12-19). Do not widen that allow list.
 - No emojis in anything written for the owner, including README tiles and status markers (owner rule; it overrides the emoji examples in the shared standard).
 - Every code change bumps `version` in `package.json` and `package-lock.json` and adds `docs/releases/v<version>.md`. Documentation-only changes do not bump, tag or publish.
 - Never auto-download or auto-restart an update. The banner's Download and Install and restart buttons are the only way in.
@@ -31,10 +31,10 @@ A Windows desktop app (Electron 44) that builds a print-ready Bambu Studio 3MF o
 - `app/` the Electron app: `main.cjs` (window, protocol, IPC, updater), `preload.cjs`, `app.mjs` (UI), `viewer.mjs` (three.js view, plates, thumbnails), `window-show.cjs` (when the window appears), `index.html`, `styles.css`, `update-*.cjs` and `update-install.ps1` (updater).
 - `app/engine/` the build engine, also usable from Node: `params.mjs` (settings, limits, checks), `build.mjs` (what to build), `geometry.mjs` and `mesh.mjs` (manifold-3d), `text.mjs` (numbers from the bundled font), `layout.mjs` (plates), `bambu.mjs` (3MF writer, flush volumes), `stl.mjs` (STL writer), `case.mjs` (hinge and lock counts), `assembly.mjs` (what the Assembled view shows at each end, and where), `accessories.mjs`, `worker.mjs`, `base/x1c-0.4-pla.json` (project settings).
 - `parts/` STL inputs in print position (`base`, `case`, `accessories`) and the font with its licence.
-- `scripts/` layout check and its negative control, signing hook, update manifest, smoke test, `build-3mf.mjs` (CLI), `compare-reference.mjs`, `make-icon.py`, `make-splash.py` (writes `assets/splash.bmp`).
+- `scripts/` layout check and its negative control, signing hook, update manifest, smoke test, `build-3mf.mjs` (CLI), `compare-reference.mjs`, `make-icon.py`, `make-splash.py` (writes `assets/splash.bmp`), `ship.sh` (merge a green PR, start the release).
 - `tests/` `node --test` suites: engine, desktop, updater.
 - `.github/workflows/` `ci.yml`, `release.yml`, `delete-merged-branches.yml` (shared).
-- Root allowlist (enforced by `scripts/check-layout.cjs`): .github, .gitignore, .gitattributes, AGENTS.md, CLAUDE.md, DEVELOPMENT_HANDOFF.md, README.md, app, assets, docs, parts, scripts, tests, package.json, package-lock.json.
+- Root allowlist (enforced by `scripts/check-layout.cjs`): .claude (settings.json only), .github, .gitignore, .gitattributes, AGENTS.md, CLAUDE.md, DEVELOPMENT_HANDOFF.md, README.md, app, assets, docs, parts, scripts, tests, package.json, package-lock.json.
 
 ## Commands
 ```powershell

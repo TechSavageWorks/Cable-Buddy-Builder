@@ -5,7 +5,8 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 const root = path.resolve(process.argv[2] || path.join(__dirname, '..'));
-const allowed = new Set(['.github', '.gitignore', '.gitattributes', 'AGENTS.md', 'CLAUDE.md', 'DEVELOPMENT_HANDOFF.md', 'README.md',
+// .claude holds only settings.json, the allow rule for scripts/ship.sh (owner request, 2026-12-19).
+const allowed = new Set(['.claude', '.github', '.gitignore', '.gitattributes', 'AGENTS.md', 'CLAUDE.md', 'DEVELOPMENT_HANDOFF.md', 'README.md',
   'app', 'assets', 'docs', 'parts', 'scripts', 'tests', 'package.json', 'package-lock.json']);
 let files;
 if (fs.existsSync(path.join(root, '.git'))) {

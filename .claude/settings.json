@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(scripts/ship.sh merge *)",
+      "Bash(scripts/ship.sh release)"
+    ]
+  }
+}

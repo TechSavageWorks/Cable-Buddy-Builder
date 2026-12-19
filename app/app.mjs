@@ -87,10 +87,10 @@ const NUMBERING_NAMES = {
 // Who numbers their ports this way. Switches start their port labels at 1 except Juniper, which starts
 // at 0 (set the first number to 0 for it); 2-row patch panels number the whole top row first.
 const NUMBERING_VENDORS = {
-  oddEven: 'Cisco, Ubiquiti, Aruba, Netgear, MikroTik; Juniper from 0',
-  evenOdd: '',
+  oddEven: 'Cisco, UniFi, HPE Aruba, Netgear, vertical-numbered patch panels; Juniper from 0',
+  evenOdd: 'MikroTik CRS326',
   inOrder: '',
-  rows: '48-port patch panels',
+  rows: 'standard 48-port patch panels',
 };
 const colourInputs = { colBody: 'body', colStrip: 'strip', colNumbers: 'numbers' };
 

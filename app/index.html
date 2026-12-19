@@ -59,7 +59,7 @@
           <input id="prefix" type="text" maxlength="3" class="num" spellcheck="false" autocomplete="off">
         </div>
         <div class="row stack">
-          <label for="numbering">Numbering <button type="button" class="tip" data-tip="How the numbers run over the top and bottom strip of each module. Pick the one that matches your switch or patch panel. Cisco, Ubiquiti, Aruba, Netgear and MikroTik switches put port 1 on top and port 2 below it. Juniper does the same but counts from 0, so set the first number to 0. 2-row 48-port patch panels number the whole top row first, 1 to 24, then 25 to 48 below.">?</button></label>
+          <label for="numbering">Numbering <button type="button" class="tip" data-tip="How the numbers run over the top and bottom strip of each module. Pick the one that matches your switch or patch panel. Cisco, Ubiquiti UniFi, HPE Aruba and Netgear switches put port 1 on top and port 2 below it, and so do patch panels sold with vertical numbering. Juniper does the same but counts from 0, so set the first number to 0. MikroTik CRS326 switches are the other way round: port 1 is on the bottom and port 2 above it. Standard 2-row 48-port patch panels number the whole top row first, 1 to 24, then 25 to 48 below.">?</button></label>
           <select id="numbering" class="wide">
             <option value="oddEven">Top odd, bottom even</option>
             <option value="evenOdd">Top even, bottom odd</option>

@@ -273,3 +273,13 @@ test('strip numbers turn on the strip and run the other way on a flipped strip',
   assert(shortness(half, -1) > shortness(half, 1) * 1.2, 'a half turn alone keeps the order');
   assert(Math.abs(flipped.volume - half.volume) < 0.01 * half.volume, 'the same numbers, only in other places');
 });
+
+test('the top and bottom strips turn their numbers separately; old single-turn settings turn both', async () => {
+  const r = await build({ modules: { count: 1 }, strips: { turn: 0, turnBottom: 90, prefix: 'AB' }, fitTest: { enabled: false } }, { previewOnly: true });
+  assert(r.ok, JSON.stringify(r.problems));
+  const height = m => { const b = bounds([m]); return b.hi[2] - b.lo[2]; };
+  const top = r.parts['strip:n1-3-5-7-9-11'].numbers, bottom = r.parts['strip:n2-4-6-8-10-12'].numbers;
+  assert(height(bottom) > height(top) + 3, height(bottom) + ' vs ' + height(top));
+  assert.deepEqual(stripPlan(normaliseConfig({ modules: { count: 1 }, strips: { turn: 180 } })).map(s => s.turn), [180, 180]);
+  assert.deepEqual(stripPlan(normaliseConfig({ modules: { count: 1 }, strips: { turn: 90, turnBottom: 270 } })).map(s => s.turn), [90, 270]);
+});

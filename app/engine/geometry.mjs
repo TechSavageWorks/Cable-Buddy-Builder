@@ -260,8 +260,8 @@ export async function buildParts(wasm, font, params, request) {
       if (request.module) out.module = plain(mod);
       if (request.moduleSupported) out.moduleSupported = plain(T.k(mod.add(tongueSupport(T, d.TongueSupportWall))));
     }
-    for (const [key, labels] of Object.entries(request.strips || {})) {
-      const r = await strip(T, d, labels, font, request.stripTurn);
+    for (const [key, s] of Object.entries(request.strips || {})) {
+      const r = await strip(T, d, s?.labels ?? null, font, { turn: s?.turn || 0, flip: !!request.stripFlip });
       out['strip:' + key] = { body: plain(r.body), numbers: r.numbers ? plain(r.numbers) : null };
     }
     if (request.capF) {

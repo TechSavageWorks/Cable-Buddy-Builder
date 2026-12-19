@@ -59,7 +59,7 @@
           <input id="prefix" type="text" maxlength="3" class="num" spellcheck="false" autocomplete="off">
         </div>
         <div class="row stack">
-          <label for="numbering">Numbering <button type="button" class="tip" data-tip="How the numbers run over the top and bottom strip of each module. Pick the one that matches your switch or patch panel. Most switches put odd ports on top; most patch panels number the whole top row first.">?</button></label>
+          <label for="numbering">Numbering <button type="button" class="tip" data-tip="How the numbers run over the top and bottom strip of each module. Pick the one that matches your switch or patch panel. Cisco, Ubiquiti, Aruba, Netgear and MikroTik switches put port 1 on top and port 2 below it. Juniper does the same but counts from 0, so set the first number to 0. 2-row 48-port patch panels number the whole top row first, 1 to 24, then 25 to 48 below.">?</button></label>
           <select id="numbering" class="wide">
             <option value="oddEven">Top odd, bottom even</option>
             <option value="evenOdd">Top even, bottom odd</option>
@@ -68,8 +68,17 @@
           </select>
         </div>
         <div class="row stack">
-          <span class="label">Turn numbers <button type="button" class="tip" data-tip="Turns every number clockwise on its strip, for modules mounted on their side or upside down.">?</button></span>
-          <div class="segmented" id="stripTurn" role="radiogroup">
+          <span class="label">Turn top numbers <button type="button" class="tip" data-tip="Turns every number on the top strip of each module clockwise, for modules mounted on their side or upside down. The bottom strip has its own setting.">?</button></span>
+          <div class="segmented" id="stripTurn" role="radiogroup" aria-label="Turn top numbers">
+            <button type="button" role="radio" data-value="0">0&deg;</button>
+            <button type="button" role="radio" data-value="90">90&deg;</button>
+            <button type="button" role="radio" data-value="180">180&deg;</button>
+            <button type="button" role="radio" data-value="270">270&deg;</button>
+          </div>
+        </div>
+        <div class="row stack">
+          <span class="label">Turn bottom numbers <button type="button" class="tip" data-tip="Turns every number on the bottom strip of each module clockwise.">?</button></span>
+          <div class="segmented" id="stripTurnBottom" role="radiogroup" aria-label="Turn bottom numbers">
             <button type="button" role="radio" data-value="0">0&deg;</button>
             <button type="button" role="radio" data-value="90">90&deg;</button>
             <button type="button" role="radio" data-value="180">180&deg;</button>

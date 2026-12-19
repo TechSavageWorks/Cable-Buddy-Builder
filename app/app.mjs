@@ -74,6 +74,7 @@ const checks = {
 const segments = {
   modOrient: [c => c.modules.orientation, (c, v) => { c.modules.orientation = v; }],
   stripTurn: [c => String(c.strips.turn), (c, v) => { c.strips.turn = Number(v); }],
+  stripTurnBottom: [c => String(c.strips.turnBottom), (c, v) => { c.strips.turnBottom = Number(v); }],
   stripStyle: [c => c.strips.style, (c, v) => { c.strips.style = v; }],
 };
 // Odd and even follow the first number: from 0 the zigzag that starts on top puts the even numbers there.
@@ -82,6 +83,14 @@ const NUMBERING_NAMES = {
   evenOdd: s => s % 2 ? 'Top even, bottom odd' : 'Top odd, bottom even',
   inOrder: () => 'In order on each module',
   rows: () => 'Top row first',
+};
+// Who numbers their ports this way. Switches start their port labels at 1 except Juniper, which starts
+// at 0 (set the first number to 0 for it); 2-row patch panels number the whole top row first.
+const NUMBERING_VENDORS = {
+  oddEven: 'Cisco, Ubiquiti, Aruba, Netgear, MikroTik; Juniper from 0',
+  evenOdd: '',
+  inOrder: '',
+  rows: '48-port patch panels',
 };
 const colourInputs = { colBody: 'body', colStrip: 'strip', colNumbers: 'numbers' };
 
@@ -225,7 +234,8 @@ function render() {
   // Each numbering choice shows the first module's numbers from the chosen first number.
   for (const o of $('numbering').options) {
     const [top, bottom] = stripPlan(normaliseConfig({ ...config, strips: { ...config.strips, enabled: true, numbering: o.value } }));
-    o.textContent = NUMBERING_NAMES[o.value](config.strips.start) + ': ' + top.labels.slice(0, 3).join(' ') + ' / ' + bottom.labels.slice(0, 3).join(' ');
+    o.textContent = NUMBERING_NAMES[o.value](config.strips.start) + ': ' + top.labels.slice(0, 3).join(' ') + ' / ' + bottom.labels.slice(0, 3).join(' ')
+      + (NUMBERING_VENDORS[o.value] ? ' (' + NUMBERING_VENDORS[o.value] + ')' : '');
   }
   for (const [id, [get]] of Object.entries(checks)) $(id).checked = get(config);
   for (const [id, [get]] of Object.entries(segments)) {
@@ -235,7 +245,7 @@ function render() {
     }
   }
   for (const [id, key] of Object.entries(colourInputs)) $(id).value = config.colours[key].toLowerCase();
-  const stripControls = ['startNum', 'prefix', 'blanks', 'numbering', 'stripFlip'].map($).concat([...$('stripTurn').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
+  const stripControls = ['startNum', 'prefix', 'blanks', 'numbering', 'stripFlip'].map($).concat([...$('stripTurn').querySelectorAll('button'), ...$('stripTurnBottom').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
   for (const el of stripControls) el.disabled = !config.strips.enabled;
   const stepper = id => [$(id), ...$(id).parentElement.querySelectorAll('button')];
   // The Modules count also sets how many strips print, so it stays live when the modules themselves are off.

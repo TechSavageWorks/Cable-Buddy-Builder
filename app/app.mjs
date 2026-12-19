@@ -4,6 +4,8 @@ import { DEFAULT_CONFIG, normaliseConfig, stripPlan, moduleCount, caseLanes } fr
 import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
 import { stlFiles } from './engine/stl.mjs';
+import { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, normaliseAssembly, assemblyPlan, multiply } from './engine/assembly.mjs';
+import { readAsset, parseStl } from './engine/mesh.mjs';
 import { zipSync } from '../node_modules/fflate/esm/browser.js';
 
 const SCHEMA = 1;
@@ -15,8 +17,10 @@ let config = normaliseConfig(DEFAULT_CONFIG);
 let theme = 'system', lastFolder = '', tab = 'assembly', plateIndex = 0, showingAll = false;
 let preview = null, full = null, fullKey = '', lastSaved = '';
 // Parts shown in the Assembled view. A view choice only: it is not part of the build config.
-const PARTS = ['module', 'strips', 'numbers', 'capF', 'capM'];
+const PARTS = ['strips', 'numbers'];
 let shown = Object.fromEntries(PARTS.map(k => [k, true]));
+// Which main module and which part on each end the Assembled view shows.
+let assembly = normaliseAssembly();
 
 // ---------------------------------------------------------------- engine worker
 const worker = new Worker(new URL('./engine/worker.mjs', import.meta.url), { type: 'module' });
@@ -307,29 +311,66 @@ async function refresh() {
   } catch (error) { showProblems([{ message: error.message }]); }
 }
 
-function drawAssembly() {
+// Attachment meshes for the Assembled view, loaded once from the shipped STLs.
+const fileMeshes = new Map();
+function fileMesh(file) {
+  if (!fileMeshes.has(file)) fileMeshes.set(file, readAsset('../../parts/accessories/' + file + '.stl').then(b => {
+    const m = parseStl(b);
+    return { positions: m.vertProperties, indices: m.triVerts };
+  }));
+  return fileMeshes.get(file);
+}
+
+// The -Y pocket takes the same strip turned over: 180 degrees about X through y -3, z -4.55.
+const STRIP_FLIP = [1, 0, 0, 0, 0, -1, 0, -6, 0, 0, -1, 2 * -4.55, 0, 0, 0, 1];
+let drawSeq = 0;
+async function drawAssembly() {
   if (!preview || !viewer) return;
-  const keys = Object.keys(preview.parts).filter(k => k.startsWith('strip:')).map(k => k.slice(6));
-  viewer.showAssembly(preview.parts, config.colours, {
-    module: shown.module, capF: shown.capF, capM: shown.capM,
-    strips: shown.strips ? [keys[0] || null, keys[1] || keys[0] || null] : [],
-    twoColour: config.strips.style === 'twoColour' && shown.numbers,
-  });
+  const seq = ++drawSeq, parts = preview.parts, colours = config.colours;
+  const keys = Object.keys(parts).filter(k => k.startsWith('strip:')).map(k => k.slice(6));
+  const strips = shown.strips ? [keys[0] || null, keys[1] || keys[0] || null] : [];
+  const twoColour = config.strips.style === 'twoColour' && shown.numbers;
+  const items = [];
+  try {
+    for (const e of assemblyPlan(assembly)) {
+      const at = e.matrix;
+      if (e.source.strips) {
+        strips.forEach((key, i) => {
+          const s = key && parts['strip:' + key];
+          if (!s) return;
+          const m = i ? (at ? multiply(at, STRIP_FLIP) : STRIP_FLIP) : at;
+          items.push({ mesh: s.body, colour: colours.strip, matrix: m });
+          if (twoColour && s.numbers) items.push({ mesh: s.numbers, colour: colours.numbers, matrix: m });
+        });
+      } else if (e.source.engine) {
+        if (parts[e.source.engine]) items.push({ mesh: parts[e.source.engine], colour: colours.body, matrix: at });
+      } else items.push({ mesh: await fileMesh(e.source.file), colour: colours.body, matrix: at });
+    }
+  } catch (error) { showProblems([{ message: error.message }]); return; }
+  if (seq !== drawSeq || tab !== 'assembly') return;
+  viewer.showAssembly(items);
   markToggles();
 }
 
 function markToggles() {
-  const two = config.strips.style === 'twoColour';
+  const two = config.strips.style === 'twoColour', rj45 = assembly.main === 'module';
   for (const b of $('partToggles').querySelectorAll('.toggle-chip')) {
     const k = b.dataset.part;
     b.setAttribute('aria-pressed', String(shown[k]));
-    if (k === 'numbers') { b.disabled = !two || !shown.strips; b.title = two ? 'Show the 2 colour numbers on the strips' : 'Engraved strips have no separate numbers'; }
+    if (k === 'strips') { b.disabled = !rj45; b.title = rj45 ? 'Show the number strips' : 'The SFP modules have no strip pockets'; }
+    if (k === 'numbers') { b.disabled = !rj45 || !two || !shown.strips; b.title = two ? 'Show the 2 colour numbers on the strips' : 'Engraved strips have no separate numbers'; }
   }
+  for (const [id, key] of [['showMain', 'main'], ['showTongue', 'tongue'], ['showSlot', 'slot']]) $(id).value = assembly[key];
 }
 
 function bindToggles() {
   for (const b of $('partToggles').querySelectorAll('.toggle-chip')) {
     b.addEventListener('click', () => { shown[b.dataset.part] = !shown[b.dataset.part]; saveSettings(); drawAssembly(); markToggles(); });
+  }
+  for (const [id, key, list] of [['showMain', 'main', MAIN_PARTS], ['showTongue', 'tongue', TONGUE_PARTS], ['showSlot', 'slot', SLOT_PARTS]]) {
+    const sel = $(id);
+    for (const p of list) { const o = document.createElement('option'); o.value = p.key; o.textContent = p.name; sel.append(o); }
+    sel.addEventListener('change', () => { assembly = normaliseAssembly({ ...assembly, [key]: sel.value }); saveSettings(); drawAssembly(); markToggles(); });
   }
   markToggles();
 }
@@ -563,7 +604,7 @@ let saveTimer = 0;
 function saveSettings() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const value = { schema: SCHEMA, config, theme, lastFolder, shown };
+    const value = { schema: SCHEMA, config, theme, lastFolder, shown, assembly };
     if (desk) desk.saveSettings(value).catch(() => {});
     else try { localStorage.setItem('cbb-settings', JSON.stringify(value)); } catch { /* private mode */ }
   }, 300);
@@ -576,6 +617,10 @@ async function loadSettings() {
   if (THEMES.includes(s.theme)) theme = s.theme;
   if (typeof s.lastFolder === 'string') lastFolder = s.lastFolder;
   if (s.shown && typeof s.shown === 'object') for (const k of PARTS) if (typeof s.shown[k] === 'boolean') shown[k] = s.shown[k];
+  // Before the end pickers, the Assembled view had on/off chips for the module and the two loop caps.
+  const old = s.shown && typeof s.shown === 'object' ? s.shown : {};
+  assembly = normaliseAssembly(s.assembly && typeof s.assembly === 'object' ? s.assembly
+    : { main: old.module === false ? 'none' : 'module', tongue: old.capF === false ? 'none' : 'loopF', slot: old.capM === false ? 'none' : 'loopM' });
 }
 
 // ---------------------------------------------------------------- updates

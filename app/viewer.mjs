@@ -4,7 +4,6 @@
 import * as THREE from '../node_modules/three/build/three.module.js';
 import { columns } from './engine/bambu.mjs';
 
-const ZC = -4.55;
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
 // Plates sit in Bambu Studio's grid: 1.2 bed widths apart, in rows of columns(n) plates.
@@ -119,22 +118,17 @@ export class Viewer {
     return o;
   }
 
-  // parts: the engine's preview parts (design frame). show: { strips: [keyPlus, keyMinus], twoColour, capF, capM, module }
-  showAssembly(parts, colours, show) {
+  // items: [{ mesh, colour, matrix }] in the design frame; matrix is row-major 4 x 4 or null.
+  showAssembly(items) {
     const keep = this.enter('assembly');
     this.clear();
-    const add = (mesh, colour, matrix) => mesh && this.group.add(this.meshObject(mesh, colour, { matrix }));
-    if (show.module && parts.module) add(parts.module, colours.body);
-    // The -Y pocket takes the same strip turned over: 180 degrees about X through y -3, z -4.55.
-    const flip = new THREE.Matrix4().set(1, 0, 0, 0, 0, -1, 0, -6, 0, 0, -1, 2 * ZC, 0, 0, 0, 1);
-    show.strips.forEach((key, i) => {
-      const s = key && parts['strip:' + key];
-      if (!s) return;
-      add(s.body, colours.strip, i ? flip : null);
-      if (show.twoColour && s.numbers) add(s.numbers, colours.numbers, i ? flip : null);
-    });
-    if (show.capF && parts.capF) add(parts.capF, colours.body);
-    if (show.capM && parts.capM) add(parts.capM, colours.body);
+    for (const it of items) {
+      if (!it.mesh) continue;
+      const m = it.matrix ? new THREE.Matrix4().set(...it.matrix) : null;
+      this.group.add(this.meshObject(it.mesh, it.colour, { matrix: m }));
+    }
+    // Placed parts keep their own matrix; bring the world matrices up to date so the fit sees where they are.
+    this.group.updateMatrixWorld(true);
     this.frame(this.group, 0.8, false, keep);
   }
 

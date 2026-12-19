@@ -122,7 +122,7 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   for (const s of previewOnly ? plan.slice(0, 2) : plan) if (!(s.key in strips)) strips[s.key] = s.labels;
   if (previewOnly && !plan.length) strips.preview = null;
   const parts = await buildParts(wasm, font, cfg.params, {
-    module: moduleCount(cfg) > 0 && (previewOnly || cfg.modules.orientation === 'portDown'),
+    module: previewOnly || (moduleCount(cfg) > 0 && cfg.modules.orientation === 'portDown'),
     moduleSupported: moduleCount(cfg) > 0 && !previewOnly && cfg.modules.orientation === 'portUp',
     strips, capF: cfg.caps.f > 0 || previewOnly, capM: cfg.caps.m > 0 || previewOnly, fitTest: previewOnly ? null : gaps, bare: previewOnly,
   });

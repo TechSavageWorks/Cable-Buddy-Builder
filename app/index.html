@@ -149,11 +149,11 @@
         <div class="busy" id="busy" hidden><span class="spinner" aria-hidden="true"></span><span id="busyText">Building</span></div>
         <div class="part-toggles" id="partToggles" role="group" aria-label="Parts shown in the assembled view">
           <span class="part-toggles-label">Show</span>
-          <button type="button" class="toggle-chip" data-part="module" aria-pressed="true">Module</button>
+          <label class="toggle-pick">Module <select id="showMain" aria-label="Main module"></select></label>
+          <label class="toggle-pick">Tongue end <select id="showTongue" aria-label="Part on the tongue end"></select></label>
+          <label class="toggle-pick">Slot end <select id="showSlot" aria-label="Part on the slot end"></select></label>
           <button type="button" class="toggle-chip" data-part="strips" aria-pressed="true">Strips</button>
           <button type="button" class="toggle-chip" data-part="numbers" aria-pressed="true" title="Only 2 colour strips have separate numbers">Numbers</button>
-          <button type="button" class="toggle-chip" data-part="capF" aria-pressed="true" title="Loop end cap F">Cap F</button>
-          <button type="button" class="toggle-chip" data-part="capM" aria-pressed="true" title="Loop end cap M">Cap M</button>
         </div>
         <div class="view-hint">Drag to turn. Right-drag to move. Wheel to zoom. Double-click to fit.</div>
         <nav class="plate-strip" id="plateStrip" aria-label="Plates" hidden></nav>

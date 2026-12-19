@@ -47,7 +47,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 - **Checks as you type:** settings that cannot work together are named in the footer before you save.
 
 ### Print
-- **Assembled view** of a module with its strips and caps in your colours. The **Show** chips hide or show the module, strips, numbers and each cap.
+- **Assembled view** in your colours. At the top of the view, **Module** picks the RJ45 module, the SFP long module or the SFP and LC long module. **Tongue end** and **Slot end** fit any end cap, long end cap, SFP short part or hanger, or an adapter with a second module beyond it. The **Strips** and **Numbers** chips show or hide the number strips.
 - **Print plates view** with one plate per part group, in neat rows that share one left edge, centred on the bed and clear of the keep-clear corner and the prime tower.
 - **Save 3MF** names the file after what is in it and offers **Open in Bambu Studio** and **Show in folder**.
 - **Save STLs** writes each different part as its own STL, in print position, into a new folder inside the one you pick. Copies (4 modules) are one file; the list says how many to print. A 2 colour strip gets one file for the strip and one for its numbers.
@@ -57,7 +57,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <details open>
 <summary><b>Assembled view</b></summary>
 <br>
-<img src="docs/images/assembled.png" alt="A Cable Buddy module with loop end caps and a white number strip reading 1 to 11 in the 3D view, with the Show chips for each part above it" width="900">
+<img src="docs/images/assembled.png" alt="A Cable Buddy module with loop end caps and a white number strip reading 1 to 11 in the 3D view, with the Module, Tongue end and Slot end pickers and the Strips and Numbers chips above it" width="900">
 </details>
 
 <details>
@@ -110,7 +110,7 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 
 ## How to use
 
-- **Assembled** and **Print plates** switch the 3D view. In **Assembled**, the **Show** chips at the top of the view turn each part on or off; the view keeps its angle. In **Print plates**, click a numbered thumbnail, click a plate in the view, or use the arrows beside the plate name. **All plates** shows the whole grid.
+- **Assembled** and **Print plates** switch the 3D view. In **Assembled**, pick the **Module** and what goes on the **Tongue end** and **Slot end** at the top of the view, and use the **Strips** and **Numbers** chips; the view keeps its angle. Double-click to fit a longer chain. In **Print plates**, click a numbered thumbnail, click a plate in the view, or use the arrows beside the plate name. **All plates** shows the whole grid.
 - A **2 colour** badge marks the plate that needs three filaments and a prime tower.
 - The **?** next to a setting explains it. The **?** at the top right opens the built-in guide.
 - The sun and moon button switches between system, light and dark themes.
@@ -148,7 +148,7 @@ The app checks this repository's releases when it starts and every few minutes w
 | Downloaded updates | `%APPDATA%\Cable Buddy Builder\updates` |
 | Saved 3MF files | The folder you pick; the app remembers the last one |
 | Saved STL files | A new folder, `Cable Buddy STLs - ...`, inside the folder you pick |
-| Parts shown in the Assembled view | Saved with your settings |
+| Module, ends and chips chosen in the Assembled view | Saved with your settings |
 
 ## Troubleshooting
 

@@ -202,3 +202,35 @@ test('modules and the case have Print tick boxes that keep their count and size'
   assert(r.ok, JSON.stringify(r.problems));
   assert.deepEqual(r.plates.map(p => p.title), ['Attachments'], 'no modules, strips, case, clasps or dividers');
 });
+
+test('Assembled view: every end part and main module sits on the module joint it fits', async () => {
+  const { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, assemblyPlan } = await import('../app/engine/assembly.mjs');
+  const wasm = await loadManifold();
+  const solid = async (folder, file, M) => {
+    const m = parseStl(await readAsset('../../parts/' + folder + '/' + file + '.stl'));
+    const mesh = new wasm.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.vertProperties), triVerts: Uint32Array.from(m.triVerts) }); mesh.merge();
+    const s = new wasm.Manifold(mesh);
+    return M ? s.transform([0, 1, 2, 3].flatMap(c => [0, 1, 2, 3].map(r => M[r * 4 + c]))) : s;
+  };
+  const box = (x0, x1) => wasm.Manifold.cube([x1 - x0, 40, 30]).translate([x0, -23, -20]);
+  const iou = (a, b, bx) => { const A = a.intersect(bx), B = b.intersect(bx); return A.intersect(B).volume() / A.add(B).volume(); };
+  const mod = await solid('base', 'module-x12'), capF = await solid('base', 'end-cap-f'), capM = (await solid('base', 'end-cap-m')).translate([-F.MODULE_PITCH, 0, 0]);
+  for (const p of TONGUE_PARTS.filter(x => x.file)) assert(iou(await solid('accessories', p.file, p.pose), capF, box(269.24, 272.24)) > 0.95, p.key);
+  for (const p of SLOT_PARTS.filter(x => x.file)) assert(iou(await solid('accessories', p.file, p.pose), capM, box(156.59, 159.64)) > 0.85, p.key);
+  for (const p of MAIN_PARTS.filter(x => x.file)) {
+    const s = await solid('accessories', p.file, p.pose);
+    assert(iou(s, mod, box(156, 160)) > 0.95 && iou(s, mod, box(269, 273)) > 0.9, p.key);
+  }
+  // A link part carries a second module: it meets the link just as the first module does, and clears the first one.
+  for (const p of [...TONGUE_PARTS, ...SLOT_PARTS].filter(x => x.link)) {
+    const link = await solid('accessories', p.file, p.pose);
+    const second = assemblyPlan({ main: 'module', tongue: p.key.endsWith('M') ? 'none' : p.key, slot: p.key.endsWith('M') ? p.key : 'none' }).filter(e => e.source.engine === 'module')[1];
+    const mod2 = await solid('base', 'module-x12', second.matrix);
+    // A joint interlocks a little (0.7 to 16 mm3 across the shipped parts); 0.5 mm off it clashes by 100 mm3 or more.
+    for (const [m, end] of [[mod, 'near'], [mod2, 'far']]) {
+      const v = link.intersect(m).volume();
+      assert(v > 0.1 && v < 20, p.key + ' ' + end + ' joint ' + v.toFixed(2));
+    }
+    assert(mod.intersect(mod2).volume() < 0.01, p.key + ' modules overlap');
+  }
+});

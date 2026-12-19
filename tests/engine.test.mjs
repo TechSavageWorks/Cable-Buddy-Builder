@@ -10,7 +10,7 @@ import { readAsset, parseStl, isClosed, meshVolume, bounds } from '../app/engine
 import { checkPlates, PRINTERS } from '../app/engine/layout.mjs';
 import { stlFiles } from '../app/engine/stl.mjs';
 import { caseFeatures, unitPositions } from '../app/engine/case.mjs';
-import { loadManifold } from '../app/engine/geometry.mjs';
+import { loadManifold, F } from '../app/engine/geometry.mjs';
 
 const plain = m => ({ positions: Float64Array.from(m.vertProperties), indices: m.triVerts });
 
@@ -26,6 +26,8 @@ test('settings that cannot work are reported against the right setting', () => {
   assert(keys({ BumpLength: 6, DetentLength: 6 }).includes('BumpLength'));
   assert(keys({ StripEngrave: 1.0, StripThick: 1.2 }).includes('StripEngrave'));
   assert(keys({ LoopHole: 20, LoopWidth: 22 }).includes('LoopHole'));
+  assert(keys({ LoopHole: 16, LoopReach: 12.5 }).includes('LoopReach'), 'the hole would run into the strap slot');
+  assert(keys({ LoopHole: 10, LoopWidth: 18 }).includes('LoopWidth'), 'the tab would not reach past the strap slot');
 });
 
 test('derived sizes match the Fusion scripts', () => {
@@ -169,4 +171,21 @@ test('one clasp is printed for each lock, and none without a case', async () => 
   r = await build({ ...only, case: { lanes: 0, locks: 4 }, accessories: { endCapF: 1 } });
   assert.equal(clasps(r), 0);
   assert.equal(r.config.case.hinges, 5);
+});
+
+test('loop cap M keeps the Velcro strap path open below its outer wall', async () => {
+  const wasm = await loadManifold();
+  const solid = p => { const m = new wasm.Mesh({ numProp: 3, vertProperties: Float32Array.from(p.positions), triVerts: Uint32Array.from(p.indices) }); m.merge(); return new wasm.Manifold(m); };
+  const face = F.CAP_M_FACE - F.MODULE_PITCH;
+  // Where the strap comes out round the bar under the tongue: the loop tab and its brace must stay out of it.
+  const path = wasm.Manifold.cube([3.8, 14.5, 3.2]).translate([face - 2.9, F.Y0 - 7.25, F.BACK_Z]);
+  const vols = [];
+  for (const previewOnly of [false, true]) {
+    const r = await build({ caps: { f: 0, m: 1 } }, { previewOnly });
+    const cap = solid(r.parts.capM);
+    assert(cap.intersect(path).volume() < 0.01, 'strap path filled (' + (previewOnly ? 'view' : 'print') + ')');
+    assert.equal(cap.decompose().length, 1, 'the tab stays joined to the cap');
+    vols.push(cap.volume());
+  }
+  assert(vols[0] > vols[1] + 5, 'the printed cap has its snap-off support, the view shows the cap without it');
 });

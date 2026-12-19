@@ -116,7 +116,7 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   const parts = await buildParts(wasm, font, cfg.params, {
     module: cfg.modules.count > 0 && (previewOnly || cfg.modules.orientation === 'portDown'),
     moduleSupported: cfg.modules.count > 0 && !previewOnly && cfg.modules.orientation === 'portUp',
-    strips, capF: cfg.caps.f > 0 || previewOnly, capM: cfg.caps.m > 0 || previewOnly, fitTest: previewOnly ? null : gaps,
+    strips, capF: cfg.caps.f > 0 || previewOnly, capM: cfg.caps.m > 0 || previewOnly, fitTest: previewOnly ? null : gaps, bare: previewOnly,
   });
 
   const result = { ok: true, config: cfg, parts, plan, gaps };

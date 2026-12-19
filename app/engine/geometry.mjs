@@ -12,6 +12,9 @@ export const F = Object.freeze({
   SURFACES: [[12.5, 1], [-18.5, -1]], OVERSHOOT: 0.5, POCKET_CUT: 15.5, SLOT_Z0: -14.5,
   MODULE_PITCH: 112.6, CAP_F_FACE: 275.3396, CAP_M_FACE: 266.2396,
   LOOP_OVERLAP: 0.6, LOOP_BRACE: 3.0, LOOP_CHAMFER_TOP: 0.6, LOOP_CHAMFER_BOTTOM: 0.4,
+  // The Velcro strap leaves cap M below its outer wall, round the bar under the tongue: 15 mm wide (y -10.5 to 4.45).
+  // The loop tab keeps a slot this far out from the face, so the strap still gets through.
+  STRAP_SLOT: 3.0, STRAP_HALF: 7.5,
 });
 
 // The 45 degree cut under the middle of every connector tongue (tongue_cut.py). Fixed: every part keeps the same connector.
@@ -160,13 +163,19 @@ function loopTab(T, d, face, s) {
   for (let i = 1; i < n; i++) { const a = -Math.PI / 2 + Math.PI * i / n; pts.push([xc + s * r * Math.cos(a), F.Y0 + r * Math.sin(a)]); }
   const tab = T.prismXY(s > 0 ? pts : pts.slice().reverse(), z0, d.LoopTab);
   const brace = T.prismXZ([[face - s * ov, zt], [face + s * g, zt], [face - s * ov, zt + g + ov]], F.Y0 + r, 2 * r);
+  let add = T.union([tab, brace]);
+  // Cap M: never close the strap path. The tab and brace stop short of it and join the cap beside it.
+  if (s < 0) {
+    const x0 = face - F.STRAP_SLOT, x1 = face + ov + 0.1;
+    add = T.k(add.subtract(T.box(x0, F.Y0 - F.STRAP_HALF, z0 - 1, x1 - x0, 2 * F.STRAP_HALF, d.LoopTab + g + ov + 2)));
+  }
   const R = d.LoopHole / 2, ct = F.LOOP_CHAMFER_TOP, cb = F.LOOP_CHAMFER_BOTTOM;
   const hole = T.union([
     T.cyl(d.LoopTab + 2, R, R, [xc, F.Y0, z0 - 1]),
     T.cyl(ct + 1, R, R + ct + 1, [xc, F.Y0, zt - ct]),
     T.cyl(cb + 1, R + cb + 1, R, [xc, F.Y0, z0 - 1]),
   ]);
-  return { add: T.union([tab, brace]), hole };
+  return { add, hole };
 }
 
 // ---------------------------------------------------------------- fit test (fit_batch.py), frame: block bottom at z 0
@@ -254,7 +263,8 @@ export async function buildParts(wasm, font, params, request) {
       const cut = T.k(T.k(raw.subtract(tongueCut(T))).translate([-F.MODULE_PITCH, 0, 0]));
       const t = loopTab(T, d, F.CAP_M_FACE - F.MODULE_PITCH, -1);
       const cap = T.k(T.k(cut.add(t.add)).subtract(t.hole));
-      out.capM = plain(T.k(cap.add(tongueSupport(T, d.TongueSupportWall, -F.MODULE_PITCH))));
+      // The 3D view shows the cap as used, with its snap-off support removed.
+      out.capM = plain(request.bare ? cap : T.k(cap.add(tongueSupport(T, d.TongueSupportWall, -F.MODULE_PITCH))));
     }
     if (request.fitTest) {
       out.fitBlock = plain(fitBlock(T, d));

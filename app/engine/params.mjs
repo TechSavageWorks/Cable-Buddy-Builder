@@ -44,7 +44,7 @@ export const PARAMS = [
   { key: 'LoopWidth', group: 'loop', label: 'Tab width', def: 28.0, min: 16.0, max: 31.0, step: 0.5,
     help: 'The tab end is a half circle this wide.' },
   { key: 'LoopReach', group: 'loop', label: 'Hole distance', def: 13.0, min: 8.0, max: 30.0, step: 0.5,
-    help: 'From the end cap\'s outer face to the middle of the hole.' },
+    help: 'From the end cap\'s outer face to the middle of the hole. Cap M keeps a 3 mm strap slot between the hole and the cap.' },
 
   { key: 'TongueSupportWall', group: 'print', label: 'Snap-off support thickness', def: 0.50, min: 0.30, max: 1.00, step: 0.05,
     help: 'Blade thickness of the breakaway support under the connector tongue (modules printed port side up, and loop end cap M).' },
@@ -95,7 +95,8 @@ export function problems(p) {
   if (p.StripLeadIn > p.StripThick / 2) out.push({ key: 'StripLeadIn', message: 'The lead-in chamfer can be at most half the strip thickness.' });
   if (p.StripEngrave > p.StripThick - 0.5) out.push({ key: 'StripEngrave', message: 'Leave at least 0.5 mm of strip behind the numbers.' });
   if (p.LoopWidth / 2 - p.LoopHole / 2 < 2) out.push({ key: 'LoopHole', message: 'Leave at least 2 mm of tab beside the hole: make the hole smaller or the tab wider.' });
-  if (p.LoopReach - p.LoopHole / 2 < 2.5) out.push({ key: 'LoopReach', message: 'Leave at least 2.5 mm between the hole and the end cap: move the hole out or make it smaller.' });
+  if (p.LoopReach - p.LoopHole / 2 < 5) out.push({ key: 'LoopReach', message: 'Leave at least 5 mm between the hole and the end cap, for the strap slot beside cap M: move the hole out or make it smaller.' });
+  if (p.LoopWidth < 19) out.push({ key: 'LoopWidth', message: 'Make the tab at least 19 mm wide, so it reaches past the 15 mm strap slot on both sides.' });
   if (p.PocketLipFlat >= d.PocketDepth) out.push({ key: 'PocketLipFlat', message: 'The flat floor strip must be narrower than the pocket depth.' });
   return out;
 }

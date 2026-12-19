@@ -12,7 +12,7 @@ import { caseFeatures, HINGES, LOCKS } from './case.mjs';
 export const DEFAULT_CONFIG = Object.freeze({
   params: {},
   modules: { enabled: true, count: 4, orientation: 'portDown' },
-  strips: { enabled: true, start: 1, numbering: 'oddEven', prefix: '', style: 'twoColour', blanks: 0 },
+  strips: { enabled: true, start: 1, numbering: 'oddEven', prefix: '', style: 'twoColour', blanks: 0, turn: 0, flip: false },
   caps: { f: 1, m: 1 },
   fitTest: { enabled: true, gaps: null },
   case: { enabled: true, lanes: 3, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false },
@@ -24,6 +24,13 @@ export const DEFAULT_CONFIG = Object.freeze({
 const STRIP_SETTINGS = { layer_height: '0.16' };
 const CASE_SETTINGS = { wall_loops: '3', sparse_infill_density: '15%' };
 const CASE_FILES = { 2: ['2-lane-base', '2-lane-lid'], 3: ['3-lane-base', '3-lane-lid'], 4: ['4-lane-base', '4-lane-lid'], 6: ['6-lane-base', '6-lane-lid'] };
+
+// How the numbers run over each module's top and bottom strips:
+// oddEven top 1 3 5, bottom 2 4 6 (most switches); evenOdd the other way round;
+// inOrder top 1-6, bottom 7-12 on each module; rows the top row across every module first, then the bottom row.
+export const NUMBERINGS = ['oddEven', 'evenOdd', 'inOrder', 'rows'];
+// Clockwise turn of each number on the strip, in degrees.
+export const TURNS = [0, 90, 180, 270];
 
 export function normaliseConfig(c = {}) {
   const d = DEFAULT_CONFIG, int = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
@@ -37,9 +44,9 @@ export function normaliseConfig(c = {}) {
     modules: { enabled: typeof c.modules?.enabled === 'boolean' ? c.modules.enabled : Number(m.count) !== 0,
       count: Number(m.count) >= 1 ? int(m.count, 1, 24, 4) : d.modules.count, orientation: m.orientation === 'portUp' ? 'portUp' : 'portDown' },
     strips: {
-      enabled: s.enabled !== false, start: int(s.start, 0, 9999, 1), numbering: s.numbering === 'inOrder' ? 'inOrder' : 'oddEven',
+      enabled: s.enabled !== false, start: int(s.start, 0, 9999, 1), numbering: NUMBERINGS.includes(s.numbering) ? s.numbering : 'oddEven',
       prefix: String(s.prefix || '').replace(/[^0-9A-Za-z\-]/g, '').slice(0, 3), style: s.style === 'engraved' ? 'engraved' : 'twoColour',
-      blanks: int(s.blanks, 0, 24, 0),
+      blanks: int(s.blanks, 0, 24, 0), turn: TURNS.includes(Number(s.turn)) ? Number(s.turn) : 0, flip: s.flip === true,
     },
     caps: { f: int(c.caps?.f ?? d.caps.f, 0, 12, 1), m: int(c.caps?.m ?? d.caps.m, 0, 12, 1) },
     fitTest: { enabled: ft.enabled !== false, gaps: Array.isArray(ft.gaps) && ft.gaps.length ? ft.gaps.slice(0, 4).map(Number).filter(g => g >= 0.02 && g <= 0.6) : null },
@@ -68,15 +75,16 @@ export function stripPlan(cfg) {
   if (!s.enabled) return out;
   const label = n => s.prefix + n;
   // Strips number the Modules count even when the modules themselves are not printed (spares, or a re-label).
-  for (let m = 0; m < cfg.modules.count; m++) {
+  const n = cfg.modules.count, six = [0, 1, 2, 3, 4, 5];
+  for (let m = 0; m < n; m++) {
     const base = s.start + 12 * m;
-    const sets = s.numbering === 'oddEven'
-      ? [[0, 2, 4, 6, 8, 10], [1, 3, 5, 7, 9, 11]]
-      : [[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11]];
-    for (const set of sets) {
-      const nums = set.map(i => base + i);
-      out.push({ key: 'n' + nums.join('-'), name: 'Strip ' + label(nums[0]) + '-' + label(nums[5]), labels: nums.map(label) });
-    }
+    const sets = {
+      oddEven: [six.map(i => base + 2 * i), six.map(i => base + 2 * i + 1)],
+      evenOdd: [six.map(i => base + 2 * i + 1), six.map(i => base + 2 * i)],
+      inOrder: [six.map(i => base + i), six.map(i => base + 6 + i)],
+      rows: [six.map(i => s.start + 6 * m + i), six.map(i => s.start + 6 * n + 6 * m + i)],
+    }[s.numbering];
+    for (const nums of sets) out.push({ key: 'n' + nums.join('-'), name: 'Strip ' + label(nums[0]) + '-' + label(nums[5]), labels: nums.map(label) });
   }
   for (let i = 0; i < s.blanks; i++) out.push({ key: 'blank', name: 'Strip blank' + (s.blanks > 1 ? ' ' + (i + 1) : ''), labels: null });
   return out;
@@ -125,7 +133,7 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   const parts = await buildParts(wasm, font, cfg.params, {
     module: previewOnly || (moduleCount(cfg) > 0 && cfg.modules.orientation === 'portDown'),
     moduleSupported: moduleCount(cfg) > 0 && !previewOnly && cfg.modules.orientation === 'portUp',
-    strips, capF: cfg.caps.f > 0 || previewOnly, capM: cfg.caps.m > 0 || previewOnly, fitTest: previewOnly ? null : gaps, bare: previewOnly,
+    strips, stripTurn: { turn: cfg.strips.turn, flip: cfg.strips.flip }, capF: cfg.caps.f > 0 || previewOnly, capM: cfg.caps.m > 0 || previewOnly, fitTest: previewOnly ? null : gaps, bare: previewOnly,
   });
 
   const result = { ok: true, config: cfg, parts, plan, gaps };

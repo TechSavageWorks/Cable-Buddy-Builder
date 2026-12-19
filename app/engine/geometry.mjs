@@ -113,7 +113,9 @@ function moduleCuts(T, d) {
 
 // ---------------------------------------------------------------- strips (CableBuddy_Strips.py)
 // The universal strip, built in the +Y pocket. It fits either side: in the -Y pocket it is turned over.
-async function strip(T, d, labels, font) {
+// look.turn turns each number clockwise (0, 90, 180 or 270 degrees). look.flip makes a strip that reads
+// the right way from the other side: the numbers run the other way along it and are turned half round.
+async function strip(T, d, labels, font, look = {}) {
   const L = d.PocketLength, slope = d.DovetailSlope;
   const lb = d.StripBackLength, lf = d.StripFrontLength;
   const z0 = F.BACK_Z + d.PocketFloor, h = d.StripHeight, ztop = z0 + h;
@@ -136,13 +138,21 @@ async function strip(T, d, labels, font) {
     for (let i = 0; i < labels.length; i++) {
       const text = String(labels[i] ?? '').trim();
       if (!text) continue;
-      const cx = F.CX + (2.5 - i) * F.PITCH;
+      const cx = F.CX + (look.flip ? i - 2.5 : 2.5 - i) * F.PITCH;
       const room = Math.min(F.PITCH - 2.5, 2 * (lf / 2 - Math.abs(cx - F.CX)) - 1.0);
-      const o = labelOutline(font, text, d.NumberHeight, room);
+      const turn = ((look.turn || 0) + (look.flip ? 180 : 0)) % 360, side = turn % 180 !== 0;
+      // A sideways number runs up the strip, so its length must fit the strip's height around the number centre.
+      const tall = 2 * Math.min(F.ZC - z0, ztop - F.ZC) - 1.5;
+      const o = labelOutline(font, text, side ? Math.min(d.NumberHeight, room) : d.NumberHeight, side ? tall : room);
       if (!o.contours.length) continue;
-      // 2D (a, b) = (-u, v): a mirror in 2D so the 3D placement below is a proper rotation.
-      const contours = o.contours.map(c => c.map(([u, v]) => [-u, v]).reverse());
-      const zBase = F.ZC - d.NumberHeight / 2;
+      // Centre each number on its own middle, turn it clockwise as seen from the face, then
+      // (a, b) = (-u, v): a mirror in 2D so the 3D placement below is a proper rotation.
+      // Upright numbers keep the shared baseline; turned ones centre on their own ink.
+      const vs = o.contours.flat().map(p => p[1]);
+      const hh = turn ? (Math.min(...vs) + Math.max(...vs)) / 2 : d.NumberHeight / 2;
+      const cw = ([u, v]) => turn === 90 ? [v, -u] : turn === 180 ? [-u, -v] : turn === 270 ? [-v, u] : [u, v];
+      const contours = o.contours.map(c => c.map(([u, v]) => cw([u, v - hh])).map(([u, v]) => [-u, v]).reverse());
+      const zBase = F.ZC;
       const place = (c0, c1) => T.k(T.k(T.section(contours).extrude(c1 - c0)).transform(mat4([[1, 0, 0], [0, 0, -1], [0, 1, 0]], [cx, yf + 0.3 - c0, zBase])));
       cutters.push(place(0, 0.3 + depth));     // from 0.3 mm outside the face to `depth` into it
       inlays.push(place(0.3, 0.3 + depth));    // exactly the engraved space
@@ -251,7 +261,7 @@ export async function buildParts(wasm, font, params, request) {
       if (request.moduleSupported) out.moduleSupported = plain(T.k(mod.add(tongueSupport(T, d.TongueSupportWall))));
     }
     for (const [key, labels] of Object.entries(request.strips || {})) {
-      const r = await strip(T, d, labels, font);
+      const r = await strip(T, d, labels, font, request.stripTurn);
       out['strip:' + key] = { body: plain(r.body), numbers: r.numbers ? plain(r.numbers) : null };
     }
     if (request.capF) {

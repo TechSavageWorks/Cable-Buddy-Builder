@@ -59,12 +59,24 @@
           <input id="prefix" type="text" maxlength="3" class="num" spellcheck="false" autocomplete="off">
         </div>
         <div class="row stack">
-          <span class="label">Numbering <button type="button" class="tip" data-tip="Odd and even: one side reads 1 3 5 7 9 11 and the other 2 4 6 8 10 12, like a patch panel. In order: one side 1 to 6, the other 7 to 12.">?</button></span>
-          <div class="segmented" id="numbering" role="radiogroup">
-            <button type="button" role="radio" data-value="oddEven">Odd and even</button>
-            <button type="button" role="radio" data-value="inOrder">In order</button>
+          <label for="numbering">Numbering <button type="button" class="tip" data-tip="How the numbers run over the top and bottom strip of each module. Pick the one that matches your switch or patch panel. Most switches put odd ports on top; most patch panels number the whole top row first.">?</button></label>
+          <select id="numbering" class="wide">
+            <option value="oddEven">Top odd, bottom even</option>
+            <option value="evenOdd">Top even, bottom odd</option>
+            <option value="inOrder">In order on each module</option>
+            <option value="rows">Top row first, across all modules</option>
+          </select>
+        </div>
+        <div class="row stack">
+          <span class="label">Turn numbers <button type="button" class="tip" data-tip="Turns every number clockwise on its strip, for modules mounted on their side or upside down.">?</button></span>
+          <div class="segmented" id="stripTurn" role="radiogroup">
+            <button type="button" role="radio" data-value="0">0&deg;</button>
+            <button type="button" role="radio" data-value="90">90&deg;</button>
+            <button type="button" role="radio" data-value="180">180&deg;</button>
+            <button type="button" role="radio" data-value="270">270&deg;</button>
           </div>
         </div>
+        <label class="check"><input type="checkbox" id="stripFlip"> Flip strips <button type="button" class="tip" data-tip="Makes the strips read the right way from the other side: the numbers run the other way along the strip and turn upside down. Use it when the modules hang upside down, for example under a shelf.">?</button></label>
         <div class="row stack">
           <span class="label">Style <button type="button" class="tip" data-tip="2 colour prints the numbers as a coloured inlay (needs an AMS or filament swaps). Engraved prints one colour with the numbers cut in.">?</button></span>
           <div class="segmented" id="stripStyle" role="radiogroup">

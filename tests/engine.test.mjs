@@ -240,3 +240,36 @@ test('number strips print on their own when the modules are not printed', async 
   assert.deepEqual(r.plates.map(p => p.title), ['Number strips - 2 colour']);
   assert.equal(r.plates[0].entries.length, 4, 'two strips for each of the 2 modules counted');
 });
+
+test('strip numbering: odd and even either way round, in order, or the top row first', () => {
+  const rows = numbering => stripPlan(normaliseConfig({ modules: { count: 2 }, strips: { numbering } })).map(s => s.labels.join(' '));
+  assert.deepEqual(rows('oddEven'), ['1 3 5 7 9 11', '2 4 6 8 10 12', '13 15 17 19 21 23', '14 16 18 20 22 24']);
+  assert.deepEqual(rows('evenOdd'), ['2 4 6 8 10 12', '1 3 5 7 9 11', '14 16 18 20 22 24', '13 15 17 19 21 23']);
+  assert.deepEqual(rows('inOrder'), ['1 2 3 4 5 6', '7 8 9 10 11 12', '13 14 15 16 17 18', '19 20 21 22 23 24']);
+  assert.deepEqual(rows('rows'), ['1 2 3 4 5 6', '13 14 15 16 17 18', '7 8 9 10 11 12', '19 20 21 22 23 24']);
+  const s = normaliseConfig({ strips: { numbering: 'zigzag', turn: 45, flip: 'yes' } }).strips;
+  assert.deepEqual([s.numbering, s.turn, s.flip], ['oddEven', 0, false]);
+  assert.equal(normaliseConfig({ strips: { turn: '270', flip: true } }).strips.turn, 270);
+});
+
+test('strip numbers turn on the strip and run the other way on a flipped strip', async () => {
+  const d = derive(clampParams({})), z0 = F.BACK_Z + d.PocketFloor, z1 = z0 + d.StripHeight;
+  const numbers = async strips => {
+    const r = await build({ modules: { count: 1 }, strips: { start: 1, prefix: 'AB', ...strips }, fitTest: { enabled: false } }, { previewOnly: true });
+    assert(r.ok, JSON.stringify(r.problems));
+    return r.parts['strip:n1-3-5-7-9-11'].numbers;
+  };
+  const upright = await numbers({}), side = await numbers({ turn: 90 }), flipped = await numbers({ flip: true }), half = await numbers({ turn: 180 });
+  const height = m => { const b = bounds([m]); return b.hi[2] - b.lo[2]; }, sb = bounds([side]);
+  // Sideways labels such as AB11 are taller than upright ones but stay inside the strip face.
+  assert(height(side) > height(upright) + 3, height(side) + ' vs ' + height(upright));
+  assert(sb.lo[2] > z0 + 0.5 && sb.hi[2] < z1 - 0.5, sb.lo[2] + ".." + sb.hi[2]);
+  // AB1 sits in the +x place upright and in the -x place on a flipped strip, where AB11 takes the +x place.
+  // The end places are narrow, so both labels shrink to the same width and the longer AB11 comes out shorter.
+  const shortness = (m, end) => { const c = F.CX + end * 2.5 * F.PITCH; let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < m.positions.length; i += 3) { const z = m.positions[i + 2]; if (Math.abs(m.positions[i] - c) < F.PITCH / 2) { lo = Math.min(lo, z); hi = Math.max(hi, z); } } return 1 / (hi - lo); };
+  assert(shortness(upright, -1) > shortness(upright, 1) * 1.2, shortness(upright, -1) + ' ' + shortness(upright, 1));
+  assert(shortness(flipped, 1) > shortness(flipped, -1) * 1.2);
+  assert(shortness(half, -1) > shortness(half, 1) * 1.2, 'a half turn alone keeps the order');
+  assert(Math.abs(flipped.volume - half.volume) < 0.01 * half.volume, 'the same numbers, only in other places');
+});

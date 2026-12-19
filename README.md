@@ -25,7 +25,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <tr>
 <td width="33%" valign="top"><h3>Every part</h3>Modules, number strips, loop end caps, the hinged case with your choice of hinges and locks, and all 14 original attachments.</td>
 <td width="33%" valign="top"><h3>Your fit</h3>Print the strip fit test, then set the gap that fits your printer. Every strip and pocket follows.</td>
-<td width="33%" valign="top"><h3>Numbered strips</h3>Odd and even or in order, with a prefix, in two colours or engraved.</td>
+<td width="33%" valign="top"><h3>Numbered strips</h3>Odd and even either way round, in order or row by row; turned or flipped; in two colours or engraved.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><h3>Plates like Bambu Studio</h3>A numbered plate list beside the 3D view, an All plates grid, and the printer's keep-clear corner shown on every plate.</td>
@@ -36,7 +36,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 
 ### Choose what to print
 - **Modules:** 1 to 24, printed port side down (no supports) or port side up. Untick **Print modules** to leave them out; the count still sets how many number strips print, so strips can be printed on their own.
-- **Number strips:** first number, an optional prefix such as `A`, odd and even or in-order numbering, two-colour or engraved style, and blank strips.
+- **Number strips:** first number, an optional prefix such as `A`, four numbering orders (top odd and bottom even, top even and bottom odd, in order on each module, or the whole top row first, as on most patch panels), a turn for the numbers (0, 90, 180 or 270 degrees), Flip strips for modules hung upside down, two-colour or engraved style, and blank strips.
 - **Loop end caps** (in **Attachments**, with the other end caps): F and M caps with a tab and a 16 mm hole for hanging a chain of modules. On cap M the tab also closes the strap opening below the cap's outer wall: the loop does the hanging.
 - **Case:** 2, 3, 4 or 6 lanes, 1 to 5 hinges and 0 to 6 locks spread evenly along the case (one clasp is printed for each lock), lane dividers and a small hinge test. 5 hinges and 3 locks is the original case. Untick **Print the case** to leave it out and keep its settings.
 - **Attachments:** the loop end caps, the original end caps and long end caps, link and extension adapters, the LC fibre adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once.

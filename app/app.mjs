@@ -66,14 +66,22 @@ const plainInputs = {
 const checks = {
   fitTest: [c => c.fitTest.enabled, (c, v) => { c.fitTest.enabled = v; }],
   stripsOn: [c => c.strips.enabled, (c, v) => { c.strips.enabled = v; }],
+  stripFlip: [c => c.strips.flip, (c, v) => { c.strips.flip = v; }],
   modulesOn: [c => c.modules.enabled, (c, v) => { c.modules.enabled = v; }],
   caseOn: [c => c.case.enabled, (c, v) => { c.case.enabled = v; }],
   hingeTest: [c => c.case.hingeTest, (c, v) => { c.case.hingeTest = v; }],
 };
 const segments = {
   modOrient: [c => c.modules.orientation, (c, v) => { c.modules.orientation = v; }],
-  numbering: [c => c.strips.numbering, (c, v) => { c.strips.numbering = v; }],
+  stripTurn: [c => String(c.strips.turn), (c, v) => { c.strips.turn = Number(v); }],
   stripStyle: [c => c.strips.style, (c, v) => { c.strips.style = v; }],
+};
+// Odd and even follow the first number: from 0 the zigzag that starts on top puts the even numbers there.
+const NUMBERING_NAMES = {
+  oddEven: s => s % 2 ? 'Top odd, bottom even' : 'Top even, bottom odd',
+  evenOdd: s => s % 2 ? 'Top even, bottom odd' : 'Top odd, bottom even',
+  inOrder: () => 'In order on each module',
+  rows: () => 'Top row first',
 };
 const colourInputs = { colBody: 'body', colStrip: 'strip', colNumbers: 'numbers' };
 
@@ -98,6 +106,7 @@ function bindControls() {
   }
   $('prefix').addEventListener('change', () => edit(c => { c.strips.prefix = $('prefix').value; }));
   $('lanes').addEventListener('change', () => edit(c => { c.case.lanes = Number($('lanes').value); }));
+  $('numbering').addEventListener('change', () => edit(c => { c.strips.numbering = $('numbering').value; }));
   for (const [id, [, set]] of Object.entries(checks)) $(id).addEventListener('change', () => edit(c => set(c, $(id).checked)));
   for (const [id, [, set]] of Object.entries(segments)) {
     const group = $(id);
@@ -212,6 +221,12 @@ function render() {
   for (const [id, [get]] of Object.entries(plainInputs)) $(id).value = get(config);
   $('prefix').value = config.strips.prefix;
   $('lanes').value = String(config.case.lanes);
+  $('numbering').value = config.strips.numbering;
+  // Each numbering choice shows the first module's numbers from the chosen first number.
+  for (const o of $('numbering').options) {
+    const [top, bottom] = stripPlan(normaliseConfig({ ...config, strips: { ...config.strips, enabled: true, numbering: o.value } }));
+    o.textContent = NUMBERING_NAMES[o.value](config.strips.start) + ': ' + top.labels.slice(0, 3).join(' ') + ' / ' + bottom.labels.slice(0, 3).join(' ');
+  }
   for (const [id, [get]] of Object.entries(checks)) $(id).checked = get(config);
   for (const [id, [get]] of Object.entries(segments)) {
     for (const b of $(id).querySelectorAll('button')) {
@@ -220,7 +235,7 @@ function render() {
     }
   }
   for (const [id, key] of Object.entries(colourInputs)) $(id).value = config.colours[key].toLowerCase();
-  const stripControls = ['startNum', 'prefix', 'blanks'].map($).concat([...$('numbering').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
+  const stripControls = ['startNum', 'prefix', 'blanks', 'numbering', 'stripFlip'].map($).concat([...$('stripTurn').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
   for (const el of stripControls) el.disabled = !config.strips.enabled;
   const stepper = id => [$(id), ...$(id).parentElement.querySelectorAll('button')];
   // The Modules count also sets how many strips print, so it stays live when the modules themselves are off.

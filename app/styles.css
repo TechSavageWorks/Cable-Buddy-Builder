@@ -70,6 +70,7 @@ details.card[open] > summary { margin-bottom: 8px; }
 input[type="number"], input[type="text"], select { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
 input.num { width: 92px; text-align: right; }
 select { min-width: 140px; }
+select.wide { width: 100%; }
 input[type="color"] { width: 54px; height: 30px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); cursor: pointer; }
 .stepper { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface-2); }
 .stepper button { width: 30px; border: 0; background: transparent; cursor: pointer; font-size: 16px; color: var(--muted); }

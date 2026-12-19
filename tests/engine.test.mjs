@@ -196,8 +196,8 @@ test('modules and the case have Print tick boxes that keep their count and size'
   c = normaliseConfig({ modules: { count: 6 }, case: { lanes: 4 } });
   assert.deepEqual([c.modules.enabled, c.modules.count, c.case.enabled, c.case.lanes], [true, 6, true, 4]);
   c = normaliseConfig({ modules: { enabled: false, count: 6 }, case: { enabled: false, lanes: 4 } });
-  assert.deepEqual([c.modules.count, c.case.lanes, stripPlan(c).length], [6, 4, 0], 'turned off, the count and size are kept');
-  const r = await build({ modules: { enabled: false, count: 6 }, case: { enabled: false, lanes: 4, dividers: 2 }, caps: { f: 1, m: 0 }, fitTest: { enabled: false } });
+  assert.deepEqual([c.modules.count, c.case.lanes, stripPlan(c).length], [6, 4, 12], 'turned off, the count and size are kept, and the strips still follow the count');
+  const r = await build({ modules: { enabled: false, count: 6 }, case: { enabled: false, lanes: 4, dividers: 2 }, caps: { f: 1, m: 0 }, strips: { enabled: false }, fitTest: { enabled: false } });
   assert(r.ok, JSON.stringify(r.problems));
   assert.deepEqual(r.plates.map(p => p.title), ['Attachments'], 'no modules, strips, case, clasps or dividers');
 });
@@ -232,4 +232,11 @@ test('Assembled view: every end part and main module sits on the module joint it
     }
     assert(mod.intersect(mod2).volume() < 0.01, p.key + ' modules overlap');
   }
+});
+
+test('number strips print on their own when the modules are not printed', async () => {
+  const r = await build({ modules: { enabled: false, count: 2 }, case: { enabled: false }, caps: { f: 0, m: 0 }, fitTest: { enabled: false } });
+  assert(r.ok, JSON.stringify(r.problems));
+  assert.deepEqual(r.plates.map(p => p.title), ['Number strips - 2 colour']);
+  assert.equal(r.plates[0].entries.length, 4, 'two strips for each of the 2 modules counted');
 });

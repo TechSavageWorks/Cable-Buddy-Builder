@@ -223,7 +223,8 @@ function render() {
   const stripControls = ['startNum', 'prefix', 'blanks'].map($).concat([...$('numbering').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
   for (const el of stripControls) el.disabled = !config.strips.enabled;
   const stepper = id => [$(id), ...$(id).parentElement.querySelectorAll('button')];
-  for (const el of [...stepper('modCount'), ...$('modOrient').querySelectorAll('button')]) el.disabled = !config.modules.enabled;
+  // The Modules count also sets how many strips print, so it stays live when the modules themselves are off.
+  for (const el of $('modOrient').querySelectorAll('button')) el.disabled = !config.modules.enabled;
   const caseOn = config.case.enabled;
   for (const el of [$('lanes'), ...['hinges', 'locks', 'dividers'].flatMap(stepper)]) el.disabled = !caseOn;
   $('claspNote').textContent = !caseOn ? 'No case. Tick Print the case to print one.'
@@ -248,7 +249,7 @@ function render() {
   $('accCount').textContent = accTotal ? accTotal + ' chosen' : '';
   const plan = stripPlan(config), labelled = plan.filter(s => s.labels);
   $('stripSummary').textContent = !config.strips.enabled ? 'No number strips.'
-    : !plan.length ? 'Tick Print modules to number their ports.'
+    : !plan.length ? 'No strips.'
     : plan.length + ' strip' + (plan.length > 1 ? 's' : '') + (labelled.length ? ': ' + labelled.slice(0, 4).map(s => s.name.replace('Strip ', '')).join(', ') + (labelled.length > 4 ? ' and ' + (labelled.length - 4) + ' more' : '') : '') + '.';
   renderSummary();
 }
@@ -387,7 +388,13 @@ async function ensureFull() {
   if (full && fullKey === k) return full;
   const cfg = config;
   const r = await withBusy('Building the print plates', () => run('full', cfg));
-  if (!r.ok) { showProblems(r.problems); return null; }
+  if (!r.ok) {
+    showProblems(r.problems);
+    // Nothing to print: take the old plates off the view so they are not mistaken for the current ones.
+    full = null; fullKey = '';
+    if (tab === 'plates' && viewer) { viewer.clear(); $('plateStrip').hidden = true; $('plateTitle').textContent = 'No plates'; }
+    return null;
+  }
   if (stripColours(JSON.stringify(cfg)) !== stripColours(key())) return null; // settings changed while building
   full = r; fullKey = k; plateIndex = Math.min(plateIndex, r.plates.length - 1);
   renderSummary();

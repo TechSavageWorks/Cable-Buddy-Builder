@@ -67,7 +67,8 @@ export function stripPlan(cfg) {
   const out = [], s = cfg.strips;
   if (!s.enabled) return out;
   const label = n => s.prefix + n;
-  for (let m = 0; m < moduleCount(cfg); m++) {
+  // Strips number the Modules count even when the modules themselves are not printed (spares, or a re-label).
+  for (let m = 0; m < cfg.modules.count; m++) {
     const base = s.start + 12 * m;
     const sets = s.numbering === 'oddEven'
       ? [[0, 2, 4, 6, 8, 10], [1, 3, 5, 7, 9, 11]]

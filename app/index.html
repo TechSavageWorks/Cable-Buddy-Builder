@@ -169,12 +169,15 @@
         <canvas id="view" tabindex="0" aria-label="3D view. Drag to turn, right-drag to move, wheel to zoom, double-click to fit."></canvas>
         <div class="busy" id="busy" hidden><span class="spinner" aria-hidden="true"></span><span id="busyText">Building</span></div>
         <div class="part-toggles" id="partToggles" role="group" aria-label="Parts shown in the assembled view">
-          <span class="part-toggles-label">Show</span>
-          <label class="toggle-pick">Module <select id="showMain" aria-label="Main module"></select></label>
-          <label class="toggle-pick">Tongue end <select id="showTongue" aria-label="Part on the tongue end"></select></label>
-          <label class="toggle-pick">Slot end <select id="showSlot" aria-label="Part on the slot end"></select></label>
-          <button type="button" class="toggle-chip" data-part="strips" aria-pressed="true">Strips</button>
-          <button type="button" class="toggle-chip" data-part="numbers" aria-pressed="true" title="Only 2 colour strips have separate numbers">Numbers</button>
+          <label class="toggle-pick" title="Pick any part that can print to look at it">Show <select id="showView" aria-label="What the Assembled view shows"></select></label>
+          <label class="toggle-pick" data-for="chain">Module <select id="showMain" aria-label="Main module"></select></label>
+          <label class="toggle-pick" data-for="chain">Tongue end <select id="showTongue" aria-label="Part on the tongue end"></select></label>
+          <label class="toggle-pick" data-for="chain">Slot end <select id="showSlot" aria-label="Part on the slot end"></select></label>
+          <button type="button" class="toggle-chip" data-part="strips" data-for="chain" aria-pressed="true">Strips</button>
+          <button type="button" class="toggle-chip" data-part="numbers" data-for="chain strips" aria-pressed="true" title="Only 2 colour strips have separate numbers">Numbers</button>
+          <button type="button" class="toggle-chip" id="lidClosed" data-for="lid" aria-pressed="false" title="Close the lid, or open it again">Closed</button>
+          <label class="toggle-pick slider-pick" data-for="lid" title="Drag to open and close the lid">Lid <input type="range" id="lidAngle" min="0" max="180" step="1" aria-label="How far the lid is open, in degrees"><output id="lidText" for="lidAngle"></output></label>
+          <label class="toggle-pick slider-pick" data-for="slide" title="Drag to slide the strips out of their pockets and back in">Strips out <input type="range" id="slideOut" min="0" max="40" step="1" aria-label="How far the strips are slid out, in mm"><output id="slideText" for="slideOut"></output></label>
         </div>
         <div class="view-hint">Drag to turn. Right-drag to move. Wheel to zoom. Double-click to fit.</div>
         <nav class="plate-strip" id="plateStrip" aria-label="Plates" hidden></nav>

@@ -361,3 +361,75 @@ test('the fit test tries the key slide and click', async () => {
   assert(block.intersect(placed.translate([0, 0.22, 3])).volume() < 0.01, 'and slides in past the bump');
   assert(block.intersect(placed.translate([0, 0, 2])).volume() > 0.01, 'the bump clicks into its groove');
 });
+
+// ---------------------------------------------------------------- Assembled view: every printable part
+const viewTools = async () => {
+  const w = await loadManifold();
+  const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
+  // The view's matrices are row-major; manifold takes column-major.
+  const place = (m, R) => m.transform([0, 1, 2, 3].flatMap(c => [0, 1, 2, 3].map(r => R[r * 4 + c])));
+  return { man, place };
+};
+
+test('the Assembled view offers every part that can print, and keeps its choices in range', async () => {
+  const { VIEWS, normaliseAssembly, LID, SLIDE } = await import('../app/engine/assembly.mjs');
+  for (const a of ACCESSORIES) assert(VIEWS.some(v => v.key === a.key && v.file === a.file), a.name);
+  for (const k of ['chain', 'case', 'hingeTest', 'fitTest', 'strips']) assert(VIEWS.some(v => v.key === k), k);
+  assert.equal(new Set(VIEWS.map(v => v.key)).size, VIEWS.length, 'view keys are unique');
+  const d = normaliseAssembly();
+  assert.equal(d.view, 'chain'); assert.equal(d.lid, LID.default); assert.equal(d.out, SLIDE.default);
+  const n = normaliseAssembly({ view: 'nope', lid: 500, out: -3 });
+  assert.deepEqual([n.view, n.lid, n.out], ['chain', LID.max, SLIDE.min]);
+  assert.equal(normaliseAssembly({ lid: 'x' }).lid, LID.default);
+  // Settings saved before the view picker still load.
+  assert.equal(normaliseAssembly({ main: 'none', tongue: 'endCapF', slot: 'loopM' }).view, 'chain');
+});
+
+test('the case lid closes onto the base and swings clear of it at every size', async () => {
+  const { buildView } = await import('../app/engine/build.mjs');
+  const { lidMatrix } = await import('../app/engine/assembly.mjs');
+  const { man, place } = await viewTools();
+  for (const lanes of [2, 3, 4, 6, 'hinge']) {
+    const r = lanes === 'hinge' ? await buildView({}, 'hingeTest') : await buildView({ case: { lanes } }, 'case');
+    assert(r.ok, JSON.stringify(r.problems));
+    const base = man(r.base), lid = man(r.lid), bb = bounds([r.base]), lb = bounds([r.lid]);
+    for (const open of [0, 5, 30, 60, 90, 120, 150, 180]) {
+      const L = place(lid, lidMatrix(bb, lb, open));
+      const v = base.intersect(L).volume();
+      assert(v < 0.5, lanes + ': open ' + open + ' deg the lid hits the base: ' + v);
+      if (open === 0) {
+        // Closed, the lid covers the base: the same footprint, its rim down over the base's top.
+        const b = L.boundingBox();
+        assert(Math.abs(b.min[1] - bb.lo[1]) < 0.5 && Math.abs(b.max[1] - bb.hi[1]) < 0.5, lanes + ': closed lid footprint ' + b.min[1] + '..' + b.max[1]);
+        assert(b.min[2] < bb.hi[2] && b.max[2] > bb.hi[2], lanes + ': closed lid sits on the base');
+      }
+    }
+    // A wrong hinge axis would drive the knuckles into each other part way open.
+    const wrong = place(lid, lidMatrix({ ...bb, hi: [bb.hi[0], bb.hi[1] + 3, bb.hi[2]] }, lb, 90));
+    assert(base.intersect(wrong).volume() > 0.5 || lanes === 'hinge', lanes + ': negative control');
+  }
+});
+
+test('the fit test view seats each strip in its own pocket, and slides it out', async () => {
+  const { buildView } = await import('../app/engine/build.mjs');
+  const { fitStripMatrices } = await import('../app/engine/assembly.mjs');
+  const { man, place } = await viewTools();
+  const r = await buildView({ fitTest: { enabled: false } }, 'fitTest');   // the view shows it even when it is not printed
+  assert(r.ok); assert.equal(r.strips.length, 4);
+  const block = man(r.block), seated = fitStripMatrices(4, 0).map((m, i) => place(man(r.strips[i]), m));
+  seated.forEach((s, i) => assert(block.intersect(s).volume() < 1e-6, 'strip ' + i + ' sits in its pocket without touching'));
+  for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) assert(seated[i].intersect(seated[j]).volume() < 1e-6, 'strips ' + i + ' and ' + j + ' do not share a pocket');
+  const out = fitStripMatrices(4, 20).map((m, i) => place(man(r.strips[i]), m));
+  out.forEach((s, i) => assert(s.boundingBox().min[2] > block.boundingBox().max[2] - 0.01 + 2, 'strip ' + i + ' slid out above the block'));
+});
+
+test('the strips view shows every strip the settings would print, numbered or blank', async () => {
+  const { buildView } = await import('../app/engine/build.mjs');
+  const r = await buildView({ modules: { count: 2 }, strips: { enabled: false, blanks: 1 } }, 'strips');
+  assert(r.ok);
+  assert.deepEqual(r.strips.map(s => s.name), ['Strip 1-11', 'Strip 2-12', 'Strip 13-23', 'Strip 14-24', 'Strip blank']);
+  assert(r.strips[0].numbers && !r.strips[4].numbers);
+  const e = await buildView({ strips: { style: 'engraved' }, modules: { count: 1 } }, 'strips');
+  assert(e.strips.every(s => !s.numbers), 'engraved strips have no separate numbers');
+  assert.equal((await buildView({}, 'nope')).ok, false);
+});

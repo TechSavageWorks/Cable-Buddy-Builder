@@ -119,8 +119,9 @@ export class Viewer {
   }
 
   // items: [{ mesh, colour, matrix }] in the design frame; matrix is row-major 4 x 4 or null.
-  showAssembly(items) {
-    const keep = this.enter('assembly');
+  // refit: a different set of parts, so fit the camera to it rather than keep where it was.
+  showAssembly(items, refit = false) {
+    const kept = this.enter('assembly'), keep = refit ? null : kept;
     this.clear();
     for (const it of items) {
       if (!it.mesh) continue;
@@ -130,6 +131,20 @@ export class Viewer {
     // Placed parts keep their own matrix; bring the world matrices up to date so the fit sees where they are.
     this.group.updateMatrixWorld(true);
     this.frame(this.group, 0.8, false, keep);
+  }
+
+  // The same parts in new places (a slider moved): set each one's matrix. False when the parts differ.
+  moveAssembly(items) {
+    const shown = items.filter(it => it.mesh), kids = this.group.children;
+    if (this.mode !== 'assembly' || kids.length !== shown.length) return false;
+    shown.forEach((it, i) => {
+      const o = kids[i];
+      o.matrixAutoUpdate = false;
+      if (it.matrix) o.matrix.set(...it.matrix); else o.matrix.identity();
+    });
+    this.group.updateMatrixWorld(true);
+    this.dirty = true;
+    return true;
   }
 
   // One plate's bed, blocked corner, prime tower spot and parts, with the bed's front-left corner at (0, 0).

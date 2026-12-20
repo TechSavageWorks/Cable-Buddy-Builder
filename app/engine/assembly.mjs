@@ -3,6 +3,8 @@
 // (x 156.59 to 272.24, y -18.5 to 12.5, z -14 to 3). The poses were found by matching each part's connector
 // against the base end caps (overlap 0.91 to 1.00), and the SFP modules against the RJ45 module; a test checks them.
 
+import { ACCESSORIES } from './accessories.mjs';
+
 // Row-major 4 x 4: scale each axis by s (1 or -1), then move by t.
 const pose = (s, t) => [s[0], 0, 0, t[0], 0, s[1], 0, t[1], 0, 0, s[2], t[2], 0, 0, 0, 1];
 const PORT_DOWN = [1, -1, -1], KEEP = [1, 1, 1], TURN_Z = [-1, -1, 1];
@@ -41,11 +43,65 @@ export const SLOT_PARTS = [
   { key: 'none', name: 'Nothing' },
 ];
 
-export const DEFAULT_ASSEMBLY = Object.freeze({ main: 'module', tongue: 'loopF', slot: 'loopM' });
+// What the Assembled view shows: the module chain, a set of parts that go together, or any one attachment.
+// engine: the view's meshes come from buildView; file: one attachment STL; lid: it has the lid angle control;
+// slide: it has the strips-out control.
+export const VIEWS = [
+  { key: 'chain', name: 'Module chain', slide: true },
+  { key: 'case', name: 'Case', engine: true, lid: true },
+  { key: 'hingeTest', name: 'Case hinge test', engine: true, lid: true },
+  { key: 'fitTest', name: 'Strip fit test', engine: true, slide: true },
+  { key: 'strips', name: 'Number strips', engine: true },
+  ...ACCESSORIES.map(a => ({ key: a.key, name: a.name, file: a.file })),
+];
+
+// lid: how far the case lid is open, in degrees (0 closed, 180 laid flat). out: how far the strips are slid out, in mm.
+export const LID = Object.freeze({ min: 0, max: 180, default: 110 });
+export const SLIDE = Object.freeze({ min: 0, max: 40, default: 0 });
+export const DEFAULT_ASSEMBLY = Object.freeze({ main: 'module', tongue: 'loopF', slot: 'loopM', view: 'chain', lid: LID.default, out: SLIDE.default });
 
 export function normaliseAssembly(a = {}) {
   const pick = (list, v, d) => list.some(x => x.key === v) ? v : d;
-  return { main: pick(MAIN_PARTS, a?.main, DEFAULT_ASSEMBLY.main), tongue: pick(TONGUE_PARTS, a?.tongue, DEFAULT_ASSEMBLY.tongue), slot: pick(SLOT_PARTS, a?.slot, DEFAULT_ASSEMBLY.slot) };
+  const num = (v, r) => Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(r.max, Math.max(r.min, Math.round(Number(v)))) : r.default;
+  return { main: pick(MAIN_PARTS, a?.main, DEFAULT_ASSEMBLY.main), tongue: pick(TONGUE_PARTS, a?.tongue, DEFAULT_ASSEMBLY.tongue), slot: pick(SLOT_PARTS, a?.slot, DEFAULT_ASSEMBLY.slot),
+    view: pick(VIEWS, a?.view, DEFAULT_ASSEMBLY.view), lid: num(a?.lid, LID), out: num(a?.out, SLIDE) };
+}
+
+export const translate = (x, y, z) => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 0, 0, 0, 1];
+export function rotateX(deg) {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return [1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1];
+}
+export const TURN_Z_180 = [-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+// The case hinge, from the parts in print position. The base prints open side up with its knuckles on its high y
+// edge; the lid prints top down with its knuckles on its low y edge. Both knuckle axes run along x, 4.69 mm in from
+// that edge, 21 mm up on the base and 13 mm up on the lid (every size and the hinge test). Turning the lid
+// 180 degrees about its axis, laid onto the base's axis, closes it; a test checks it clears the base at every angle.
+export const HINGE = Object.freeze({ inset: 4.69, baseZ: 21, lidZ: 13 });
+export function lidMatrix(baseBounds, lidBounds, open) {
+  const by = baseBounds.hi[1] - HINGE.inset, bz = baseBounds.lo[2] + HINGE.baseZ;
+  const ly = lidBounds.lo[1] + HINGE.inset, lz = lidBounds.lo[2] + HINGE.lidZ;
+  return multiply(translate(0, by, bz), multiply(rotateX(180 - open), translate(0, -ly, -lz)));
+}
+
+// Parts laid in a row along x in front of the case (low y), each centred on its own bounds, a gap apart.
+export function rowBeside(bounds, frontY, gap = 8) {
+  const widths = bounds.map(b => b.hi[0] - b.lo[0]), total = widths.reduce((a, w) => a + w, 0) + gap * Math.max(0, bounds.length - 1);
+  let x = -total / 2;
+  return bounds.map((b, i) => {
+    const m = translate(x - b.lo[0], frontY - b.hi[1], -b.lo[2]);
+    x += widths[i] + gap;
+    return m;
+  });
+}
+
+// The fit test block has four pockets; the strips are built in the +x pocket on the +y face. The block is the same
+// turned 180 degrees about z, so the others are reached by moving along x and turning. out lifts a strip up its pocket.
+export const FIT_CX = 15;
+export function fitStripMatrices(n, out = 0) {
+  const at = [translate(FIT_CX, 0, 0), translate(-FIT_CX, 0, 0), multiply(TURN_Z_180, translate(FIT_CX, 0, 0)), multiply(TURN_Z_180, translate(-FIT_CX, 0, 0))];
+  return at.slice(0, n).map(m => multiply(m, translate(0, 0, out)));
 }
 
 export function multiply(a, b) {

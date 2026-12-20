@@ -212,4 +212,34 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   return { ...result, plates, bytes, summary, solidVolume: volume };
 }
 
+// The meshes one Assembled view shows, in their own frames (not laid out on plates). It ignores the Print
+// tick boxes, so any part can be looked at before it is chosen to print.
+//   case:      { base, lid, clasp, divider, clasps, dividers } in print position (the lid's hinge band at its low y)
+//   hingeTest: { base, lid } in print position
+//   fitTest:   { block, strips: [{ gap, positions, indices }] } in the design frame
+//   strips:    { strips: [{ name, body, numbers }] } in the design frame, every strip the settings would print
+export async function buildView(input, view) {
+  const cfg = normaliseConfig(input), errs = problems(cfg.params);
+  if (errs.length) return { ok: false, problems: errs };
+  const { wasm, font } = await engine();
+  const k = cfg.case;
+  if (view === 'case') {
+    const [b, l] = CASE_FILES[k.lanes];
+    return { ok: true, base: await caseBody(wasm, b, k), lid: await caseBody(wasm, l, k), clasp: await casePart('clasp'), divider: await casePart('lane-divider'), clasps: k.locks, dividers: k.dividers };
+  }
+  if (view === 'hingeTest') return { ok: true, base: await casePart('hinge-test-base'), lid: await casePart('hinge-test-lid') };
+  if (view === 'fitTest') {
+    const parts = await buildParts(wasm, font, cfg.params, { fitTest: fitGaps(cfg) });
+    return { ok: true, block: parts.fitBlock, strips: parts.fitStrips };
+  }
+  if (view === 'strips') {
+    const plan = stripPlan({ ...cfg, strips: { ...cfg.strips, enabled: true } }), strips = {};
+    for (const s of plan) if (!(s.key in strips)) strips[s.key] = { labels: s.labels, turn: s.turn || 0 };
+    const parts = await buildParts(wasm, font, cfg.params, { strips, stripFlip: cfg.strips.flip });
+    const two = cfg.strips.style === 'twoColour';
+    return { ok: true, strips: plan.map(s => ({ name: s.name, body: parts['strip:' + s.key].body, numbers: two ? parts['strip:' + s.key].numbers : null })) };
+  }
+  return { ok: false, problems: [{ key: null, message: 'There is no view called ' + view + '.' }] };
+}
+
 export { derive, F };

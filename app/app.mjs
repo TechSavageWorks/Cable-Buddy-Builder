@@ -4,8 +4,8 @@ import { DEFAULT_CONFIG, normaliseConfig, stripPlan, moduleCount, caseLanes } fr
 import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
 import { stlFiles } from './engine/stl.mjs';
-import { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, normaliseAssembly, assemblyPlan, multiply } from './engine/assembly.mjs';
-import { readAsset, parseStl } from './engine/mesh.mjs';
+import { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, VIEWS, LID, TURN_Z_180, normaliseAssembly, assemblyPlan, multiply, translate, lidMatrix, rowBeside, fitStripMatrices } from './engine/assembly.mjs';
+import { readAsset, parseStl, bounds } from './engine/mesh.mjs';
 import { zipSync } from '../node_modules/fflate/esm/browser.js';
 
 const SCHEMA = 1;
@@ -35,9 +35,9 @@ worker.onmessage = ({ data }) => {
   if (data.error) job.reject(new Error(data.error)); else job.resolve(data.result);
 };
 worker.onerror = e => showProblems([{ message: 'The geometry engine stopped: ' + (e.message || 'unknown error') + '. Restart the app.' }]);
-function run(type, cfg) {
+function run(type, cfg, view) {
   const id = nextId++;
-  return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); worker.postMessage({ id, type, config: cfg }); });
+  return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); worker.postMessage({ id, type, config: cfg, view }); });
 }
 
 // ---------------------------------------------------------------- busy indicator
@@ -349,22 +349,38 @@ function fileMesh(file) {
 
 // The -Y pocket takes the same strip turned over: 180 degrees about X through y -3, z -4.55.
 const STRIP_FLIP = [1, 0, 0, 0, 0, -1, 0, -6, 0, 0, -1, 2 * -4.55, 0, 0, 0, 1];
-let drawSeq = 0;
-async function drawAssembly() {
-  if (!preview || !viewer) return;
-  const seq = ++drawSeq, parts = preview.parts, colours = config.colours;
-  const keys = Object.keys(parts).filter(k => k.startsWith('strip:')).map(k => k.slice(6));
-  const strips = shown.strips ? [keys[0] || null, keys[1] || keys[0] || null] : [];
-  const twoColour = config.strips.style === 'twoColour' && shown.numbers;
-  const items = [];
-  try {
-    for (const e of assemblyPlan(assembly)) {
+
+// The meshes of a view other than the module chain, built once for each view and set of choices.
+const viewCache = new Map();
+function viewData(view) {
+  const k = view + '|' + stripColours(key()), cfg = config;
+  if (!viewCache.has(k)) {
+    if (viewCache.size > 8) viewCache.delete(viewCache.keys().next().value);
+    const job = withBusy('Building the view', () => run('view', cfg, view));
+    job.then(r => { if (!r.ok) viewCache.delete(k); }, () => viewCache.delete(k));
+    viewCache.set(k, job);
+  }
+  return viewCache.get(k);
+}
+const boundsOf = mesh => bounds([mesh]);
+
+// What the Assembled view draws: [{ mesh, colour, matrix }]. null when there is nothing to draw yet.
+async function assemblyItems(v) {
+  const colours = config.colours, a = assembly;
+  if (v.file) return [{ mesh: await fileMesh(v.file), colour: colours.body, matrix: null }];
+  if (v.key === 'chain') {
+    if (!preview) return null;
+    const parts = preview.parts, items = [];
+    const keys = Object.keys(parts).filter(k => k.startsWith('strip:')).map(k => k.slice(6));
+    const strips = shown.strips ? [keys[0] || null, keys[1] || keys[0] || null] : [];
+    const twoColour = config.strips.style === 'twoColour' && shown.numbers, lift = translate(0, 0, a.out);
+    for (const e of assemblyPlan(a)) {
       const at = e.matrix;
       if (e.source.strips) {
         strips.forEach((key, i) => {
           const s = key && parts['strip:' + key];
           if (!s) return;
-          const m = i ? (at ? multiply(at, STRIP_FLIP) : STRIP_FLIP) : at;
+          const m = multiply(i ? (at ? multiply(at, STRIP_FLIP) : STRIP_FLIP) : (at || translate(0, 0, 0)), lift);
           items.push({ mesh: s.body, colour: colours.strip, matrix: m });
           if (twoColour && s.numbers) items.push({ mesh: s.numbers, colour: colours.numbers, matrix: m });
         });
@@ -372,32 +388,92 @@ async function drawAssembly() {
         if (parts[e.source.engine]) items.push({ mesh: parts[e.source.engine], colour: colours.body, matrix: at });
       } else items.push({ mesh: await fileMesh(e.source.file), colour: colours.body, matrix: at });
     }
-  } catch (error) { showProblems([{ message: error.message }]); return; }
-  if (seq !== drawSeq || tab !== 'assembly') return;
-  viewer.showAssembly(items);
+    return items;
+  }
+  const r = await viewData(v.key);
+  if (!r.ok) { showProblems(r.problems); return null; }
+  if (v.key === 'case' || v.key === 'hingeTest') {
+    const bb = boundsOf(r.base), items = [{ mesh: r.base, colour: colours.body, matrix: null }, { mesh: r.lid, colour: colours.body, matrix: lidMatrix(bb, boundsOf(r.lid), a.lid) }];
+    // The clasps and lane dividers lie in a row in front of the case.
+    const loose = [...Array(r.clasps || 0).fill(r.clasp), ...Array(r.dividers || 0).fill(r.divider)];
+    rowBeside(loose.map(boundsOf), bb.lo[1] - 14).forEach((m, i) => items.push({ mesh: loose[i], colour: colours.body, matrix: m }));
+    // Turned round, so the camera looks at the front of the case with the hinge at the back.
+    return items.map(it => ({ ...it, matrix: multiply(TURN_Z_180, it.matrix || translate(0, 0, 0)) }));
+  }
+  if (v.key === 'fitTest') {
+    const items = [{ mesh: r.block, colour: colours.body, matrix: null }];
+    fitStripMatrices(r.strips.length, a.out).forEach((m, i) => items.push({ mesh: r.strips[i], colour: colours.body, matrix: m }));
+    return items;
+  }
+  if (v.key === 'strips') {
+    if (!r.strips.length) { showProblems([{ message: 'No strips to show: set Modules to 1 or more, or add blank strips.' }]); return null; }
+    // Two columns, the strips of each module side by side, as they read from the front.
+    const b = boundsOf(r.strips[0].body), w = b.hi[0] - b.lo[0] + 8, h = b.hi[2] - b.lo[2] + 5, items = [];
+    const two = shown.numbers;
+    r.strips.forEach((s, i) => {
+      const m = translate(-(i % 2) * w, 0, -Math.floor(i / 2) * h);   // the view looks at the strips with +x to the left
+      items.push({ mesh: s.body, colour: colours.strip, matrix: m });
+      if (two && s.numbers) items.push({ mesh: s.numbers, colour: colours.numbers, matrix: m });
+    });
+    return items;
+  }
+  return null;
+}
+
+// move: only a slider changed, so the parts stay and only their places change. A new view fits the camera to it.
+let drawSeq = 0, drawnView = '';
+async function drawAssembly({ move = false } = {}) {
+  if (!viewer) return;
+  const v = VIEWS.find(x => x.key === assembly.view) || VIEWS[0];
+  const seq = ++drawSeq;
+  let items;
+  try { items = await assemblyItems(v); } catch (error) { showProblems([{ message: error.message }]); return; }
+  if (!items || seq !== drawSeq || tab !== 'assembly') return;
+  if (!(move && drawnView === v.key && viewer.moveAssembly(items))) viewer.showAssembly(items, drawnView !== v.key);
+  drawnView = v.key;
   markToggles();
 }
 
 function markToggles() {
-  const two = config.strips.style === 'twoColour', rj45 = assembly.main === 'module';
-  for (const b of $('partToggles').querySelectorAll('.toggle-chip')) {
-    const k = b.dataset.part;
+  const two = config.strips.style === 'twoColour', rj45 = assembly.main === 'module', v = VIEWS.find(x => x.key === assembly.view) || VIEWS[0];
+  for (const el of $('partToggles').querySelectorAll('[data-for]')) {
+    const on = el.dataset.for.split(' ').some(f => f === v.key || (f === 'lid' && v.lid) || (f === 'slide' && v.slide));
+    el.hidden = !on;
+  }
+  for (const b of $('partToggles').querySelectorAll('.toggle-chip[data-part]')) {
+    const k = b.dataset.part, chain = v.key === 'chain';
     b.setAttribute('aria-pressed', String(shown[k]));
     if (k === 'strips') { b.disabled = !rj45; b.title = rj45 ? 'Show the number strips' : 'The SFP modules have no strip pockets'; }
-    if (k === 'numbers') { b.disabled = !rj45 || !two || !shown.strips; b.title = two ? 'Show the 2 colour numbers on the strips' : 'Engraved strips have no separate numbers'; }
+    if (k === 'numbers') { b.disabled = !two || (chain && (!rj45 || !shown.strips)); b.title = two ? 'Show the 2 colour numbers on the strips' : 'Engraved strips have no separate numbers'; }
   }
-  for (const [id, key] of [['showMain', 'main'], ['showTongue', 'tongue'], ['showSlot', 'slot']]) $(id).value = assembly[key];
+  for (const [id, key] of [['showMain', 'main'], ['showTongue', 'tongue'], ['showSlot', 'slot'], ['showView', 'view']]) $(id).value = assembly[key];
+  $('lidAngle').value = assembly.lid; $('lidText').value = assembly.lid ? assembly.lid + '\u00b0' : 'Closed';
+  $('lidClosed').setAttribute('aria-pressed', String(assembly.lid === 0));
+  $('slideOut').value = assembly.out; $('slideText').value = assembly.out + ' mm';
+  const canSlide = v.key !== 'chain' || (rj45 && shown.strips);
+  $('slideOut').disabled = !canSlide;
 }
 
+let lastOpen = LID.default;
 function bindToggles() {
-  for (const b of $('partToggles').querySelectorAll('.toggle-chip')) {
+  for (const b of $('partToggles').querySelectorAll('.toggle-chip[data-part]')) {
     b.addEventListener('click', () => { shown[b.dataset.part] = !shown[b.dataset.part]; saveSettings(); drawAssembly(); markToggles(); });
   }
-  for (const [id, key, list] of [['showMain', 'main', MAIN_PARTS], ['showTongue', 'tongue', TONGUE_PARTS], ['showSlot', 'slot', SLOT_PARTS]]) {
+  for (const [id, key, list] of [['showView', 'view', VIEWS], ['showMain', 'main', MAIN_PARTS], ['showTongue', 'tongue', TONGUE_PARTS], ['showSlot', 'slot', SLOT_PARTS]]) {
     const sel = $(id);
     for (const p of list) { const o = document.createElement('option'); o.value = p.key; o.textContent = p.name; sel.append(o); }
     sel.addEventListener('change', () => { assembly = normaliseAssembly({ ...assembly, [key]: sel.value }); saveSettings(); drawAssembly(); markToggles(); });
   }
+  // The sliders move the parts as they are dragged, and save once they are let go.
+  for (const [id, key] of [['lidAngle', 'lid'], ['slideOut', 'out']]) {
+    $(id).addEventListener('input', () => { assembly = normaliseAssembly({ ...assembly, [key]: $(id).value }); if (key === 'lid' && assembly.lid) lastOpen = assembly.lid; markToggles(); drawAssembly({ move: true }); });
+    $(id).addEventListener('change', () => saveSettings());
+  }
+  $('lidClosed').addEventListener('click', () => {
+    if (assembly.lid) lastOpen = assembly.lid;
+    assembly = normaliseAssembly({ ...assembly, lid: assembly.lid ? 0 : lastOpen });
+    saveSettings(); markToggles(); drawAssembly({ move: true });
+  });
   markToggles();
 }
 
@@ -631,7 +707,7 @@ function helpDialog() {
     'Choose what to print on the left: how many modules, the number strips and the case. End caps, adapters and the other attachments are in Attachments.',
     'Print the strip fit test first. Each test strip has its end gap printed on it. Slide each one into the test block and pick the one that goes in with a light push and stays put.',
     'Open Strip fit and set Strip end gap to that number. Turn the fit test off.',
-    'Look over the Assembled view (the Show chips above it hide or show each part), then Print plates. Pick a plate from the numbered list on the right, or click it in the view. The red corner on each plate is the area Bambu printers keep clear.',
+    'Look over the Assembled view (Show above it picks any part that can print; the sliders open the case lid and slide the strips out), then Print plates. Pick a plate from the numbered list on the right, or click it in the view. The red corner on each plate is the area Bambu printers keep clear.',
     'Click Save 3MF. Open the file in Bambu Studio, check the filaments for each plate, then slice and print.',
   ]) { const li = document.createElement('li'); li.textContent = t; steps.append(li); }
   const keys = document.createElement('ul');

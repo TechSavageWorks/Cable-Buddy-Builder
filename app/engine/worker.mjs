@@ -1,11 +1,12 @@
 // Runs the geometry engine off the window's main thread.
-import { build } from './build.mjs';
+import { build, buildView } from './build.mjs';
 
 const slimParts = parts => parts;
 
 self.onmessage = async event => {
-  const { id, type, config } = event.data || {};
+  const { id, type, config, view } = event.data || {};
   try {
+    if (type === 'view') { self.postMessage({ id, result: await buildView(config, view) }); return; }
     const r = await build(config, { previewOnly: type === 'preview', onProgress: message => self.postMessage({ id, progress: message }) });
     const out = { ok: r.ok, problems: r.problems || [], config: r.config, plan: r.plan || [], gaps: r.gaps || null };
     if (type === 'preview') out.parts = slimParts(r.parts);

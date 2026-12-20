@@ -245,7 +245,7 @@ function render() {
     }
   }
   for (const [id, key] of Object.entries(colourInputs)) $(id).value = config.colours[key].toLowerCase();
-  const stripControls = ['startNum', 'prefix', 'blanks', 'numbering', 'stripFlip'].map($).concat([...$('stripTurn').querySelectorAll('button'), ...$('stripTurnBottom').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
+  const stripControls = ['startNum', 'prefix', 'numbering', 'stripFlip'].map($).concat([...$('stripTurn').querySelectorAll('button'), ...$('stripTurnBottom').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
   for (const el of stripControls) el.disabled = !config.strips.enabled;
   const stepper = id => [$(id), ...$(id).parentElement.querySelectorAll('button')];
   // The Modules count also sets how many strips print, so it stays live when the modules themselves are off.
@@ -273,8 +273,8 @@ function render() {
   for (const a of ACCESSORIES) { $('acc_' + a.key).value = config.accessories[a.key]; accTotal += config.accessories[a.key]; }
   $('accCount').textContent = accTotal ? accTotal + ' chosen' : '';
   const plan = stripPlan(config), labelled = plan.filter(s => s.labels);
-  $('stripSummary').textContent = !config.strips.enabled ? 'No number strips.'
-    : !plan.length ? 'No strips.'
+  $('stripSummary').textContent = !plan.length ? (config.strips.enabled ? 'No strips.' : 'No number strips.')
+    : !labelled.length ? plan.length + ' blank strip' + (plan.length > 1 ? 's' : '') + '.'
     : plan.length + ' strip' + (plan.length > 1 ? 's' : '') + (labelled.length ? ': ' + labelled.slice(0, 4).map(s => s.name.replace('Strip ', '')).join(', ') + (labelled.length > 4 ? ' and ' + (labelled.length - 4) + ' more' : '') : '') + '.';
   renderSummary();
 }

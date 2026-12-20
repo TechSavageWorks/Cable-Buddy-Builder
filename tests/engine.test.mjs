@@ -321,3 +321,13 @@ test('centre keys hold the middle of the strip in and clear the module in both p
   // Keys off: the pocket wall behind the middle stays whole.
   assert(plain.mod.volume() > keyed.mod.volume() + 20);
 });
+
+test('blank strips print without numbered strips', async () => {
+  const cfg = normaliseConfig({ modules: { count: 3 }, strips: { enabled: false, blanks: 2 } });
+  assert.deepEqual(stripPlan(cfg).map(s => s.name), ['Strip blank 1', 'Strip blank 2']);
+  const r = await build({ modules: { enabled: false, count: 3 }, strips: { enabled: false, blanks: 2 }, case: { enabled: false }, caps: { f: 0, m: 0 }, fitTest: { enabled: false } });
+  assert(r.ok, JSON.stringify(r.problems));
+  assert.equal(r.plates.length, 1);
+  assert.equal(r.plates[0].entries.length, 2, 'only the two blanks');
+  assert.deepEqual(stripPlan(normaliseConfig({ strips: { enabled: false } })), [], 'nothing when no blanks are asked for');
+});

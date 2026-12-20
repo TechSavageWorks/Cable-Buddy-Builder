@@ -75,10 +75,10 @@ export function fitGaps(cfg) {
 // Labels for every strip, in reading order (left to right as you read the strip).
 export function stripPlan(cfg) {
   const out = [], s = cfg.strips;
-  if (!s.enabled) return out;
   const label = n => s.prefix + n;
   // Strips number the Modules count even when the modules themselves are not printed (spares, or a re-label).
-  const n = cfg.modules.count, six = [0, 1, 2, 3, 4, 5];
+  // Blank strips do not need the numbered ones: they print even with Print numbered strips unticked.
+  const n = s.enabled ? cfg.modules.count : 0, six = [0, 1, 2, 3, 4, 5];
   for (let m = 0; m < n; m++) {
     const base = s.start + 12 * m;
     const sets = {

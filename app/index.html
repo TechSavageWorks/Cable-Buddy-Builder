@@ -175,8 +175,10 @@
           <label class="toggle-pick" data-for="chain">Slot end <select id="showSlot" aria-label="Part on the slot end"></select></label>
           <button type="button" class="toggle-chip" data-part="strips" data-for="chain" aria-pressed="true">Strips</button>
           <button type="button" class="toggle-chip" data-part="numbers" data-for="chain strips" aria-pressed="true" title="Only 2 colour strips have separate numbers">Numbers</button>
-          <button type="button" class="toggle-chip" id="lidClosed" data-for="lid" aria-pressed="false" title="Close the lid, or open it again">Closed</button>
+          <button type="button" class="toggle-chip" id="lidClosed" data-for="lid" aria-pressed="false" title="Close the lid and snap the clasps shut, or open it again">Closed</button>
           <label class="toggle-pick slider-pick" data-for="lid" title="Drag to open and close the lid">Lid <input type="range" id="lidAngle" min="0" max="180" step="1" aria-label="How far the lid is open, in degrees"><output id="lidText" for="lidAngle"></output></label>
+          <label class="toggle-pick slider-pick" data-for="case" title="Drag to swing the clasps open and snap them shut. The lid opens only with the clasps open.">Clasps <input type="range" id="claspAngle" min="0" max="180" step="1" aria-label="How far the clasps are open, in degrees"><output id="claspText" for="claspAngle"></output></label>
+          <label class="toggle-pick slider-pick" data-for="chain" title="Drag to slide the end caps and other end parts off their joints and back on">Ends out <input type="range" id="endsOut" min="0" max="30" step="1" aria-label="How far the end parts are slid off, in mm"><output id="endsText" for="endsOut"></output></label>
           <label class="toggle-pick slider-pick" data-for="slide" title="Drag to slide the strips out of their pockets and back in">Strips out <input type="range" id="slideOut" min="0" max="40" step="1" aria-label="How far the strips are slid out, in mm"><output id="slideText" for="slideOut"></output></label>
         </div>
         <div class="view-hint">Drag to turn. Right-drag to move. Wheel to zoom. Double-click to fit.</div>

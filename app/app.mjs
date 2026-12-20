@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, normaliseConfig, stripPlan, moduleCount, caseLanes } fr
 import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
 import { stlFiles } from './engine/stl.mjs';
-import { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, VIEWS, LID, TURN_Z_180, normaliseAssembly, assemblyPlan, multiply, translate, lidMatrix, rowBeside, fitStripMatrices } from './engine/assembly.mjs';
+import { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, VIEWS, LID, CLASP, TURN_Z_180, END_DIRECTION, claspMatrices, claspAngle, normaliseAssembly, assemblyPlan, multiply, translate, lidMatrix, rowBeside, fitStripMatrices } from './engine/assembly.mjs';
 import { readAsset, parseStl, bounds } from './engine/mesh.mjs';
 import { zipSync } from '../node_modules/fflate/esm/browser.js';
 
@@ -375,12 +375,14 @@ async function assemblyItems(v) {
     const strips = shown.strips ? [keys[0] || null, keys[1] || keys[0] || null] : [];
     const twoColour = config.strips.style === 'twoColour' && shown.numbers, lift = translate(0, 0, a.out);
     for (const e of assemblyPlan(a)) {
-      const at = e.matrix;
+      // A part on an end, and anything beyond it, slides off along the joint.
+      const at = e.end && a.ends ? multiply(translate(0, 0, END_DIRECTION[e.end] * a.ends), e.matrix || translate(0, 0, 0)) : e.matrix;
       if (e.source.strips) {
         strips.forEach((key, i) => {
           const s = key && parts['strip:' + key];
           if (!s) return;
-          const m = multiply(i ? (at ? multiply(at, STRIP_FLIP) : STRIP_FLIP) : (at || translate(0, 0, 0)), lift);
+          // Both pockets open at the port face, so both strips slide out upwards: lift after the flip, not before it.
+          const m = multiply(lift, i ? (at ? multiply(at, STRIP_FLIP) : STRIP_FLIP) : (at || translate(0, 0, 0)));
           items.push({ mesh: s.body, colour: colours.strip, matrix: m });
           if (twoColour && s.numbers) items.push({ mesh: s.numbers, colour: colours.numbers, matrix: m });
         });
@@ -394,8 +396,9 @@ async function assemblyItems(v) {
   if (!r.ok) { showProblems(r.problems); return null; }
   if (v.key === 'case' || v.key === 'hingeTest') {
     const bb = boundsOf(r.base), items = [{ mesh: r.base, colour: colours.body, matrix: null }, { mesh: r.lid, colour: colours.body, matrix: lidMatrix(bb, boundsOf(r.lid), a.lid) }];
-    // The clasps and lane dividers lie in a row in front of the case.
-    const loose = [...Array(r.clasps || 0).fill(r.clasp), ...Array(r.dividers || 0).fill(r.divider)];
+    // A clasp on each lock, hinged on the lid; the lane dividers lie in a row in front of the case.
+    if (r.clasps) for (const m of claspMatrices(bb, boundsOf(r.lid), r.clasps, a.lid, claspAngle(a))) items.push({ mesh: r.clasp, colour: colours.body, matrix: m });
+    const loose = Array(r.dividers || 0).fill(r.divider);
     rowBeside(loose.map(boundsOf), bb.lo[1] - 14).forEach((m, i) => items.push({ mesh: loose[i], colour: colours.body, matrix: m }));
     // Turned round, so the camera looks at the front of the case with the hinge at the back.
     return items.map(it => ({ ...it, matrix: multiply(TURN_Z_180, it.matrix || translate(0, 0, 0)) }));
@@ -450,6 +453,9 @@ function markToggles() {
   $('lidAngle').value = assembly.lid; $('lidText').value = assembly.lid ? assembly.lid + '\u00b0' : 'Closed';
   $('lidClosed').setAttribute('aria-pressed', String(assembly.lid === 0));
   $('slideOut').value = assembly.out; $('slideText').value = assembly.out + ' mm';
+  $('claspAngle').value = claspAngle(assembly); $('claspText').value = claspAngle(assembly) ? claspAngle(assembly) + '\u00b0' : 'Shut';
+  $('endsOut').value = assembly.ends; $('endsText').value = assembly.ends + ' mm';
+  $('endsOut').disabled = assembly.tongue === 'none' && assembly.slot === 'none';
   const canSlide = v.key !== 'chain' || (rj45 && shown.strips);
   $('slideOut').disabled = !canSlide;
 }
@@ -465,13 +471,22 @@ function bindToggles() {
     sel.addEventListener('change', () => { assembly = normaliseAssembly({ ...assembly, [key]: sel.value }); saveSettings(); drawAssembly(); markToggles(); });
   }
   // The sliders move the parts as they are dragged, and save once they are let go.
-  for (const [id, key] of [['lidAngle', 'lid'], ['slideOut', 'out']]) {
-    $(id).addEventListener('input', () => { assembly = normaliseAssembly({ ...assembly, [key]: $(id).value }); if (key === 'lid' && assembly.lid) lastOpen = assembly.lid; markToggles(); drawAssembly({ move: true }); });
+  for (const [id, key] of [['lidAngle', 'lid'], ['slideOut', 'out'], ['endsOut', 'ends'], ['claspAngle', 'clasp']]) {
+    $(id).addEventListener('input', () => {
+      assembly = normaliseAssembly({ ...assembly, [key]: $(id).value });
+      if (key === 'lid' && assembly.lid) lastOpen = assembly.lid;
+      // The lid opens only with the clasps open, and snapping the clasps shut closes the lid.
+      if (key === 'lid' && assembly.lid && assembly.clasp < CLASP.free) assembly.clasp = CLASP.open;
+      if (key === 'clasp' && assembly.clasp < CLASP.free && assembly.lid) assembly.lid = 0;
+      markToggles(); drawAssembly({ move: true });
+    });
     $(id).addEventListener('change', () => saveSettings());
   }
   $('lidClosed').addEventListener('click', () => {
     if (assembly.lid) lastOpen = assembly.lid;
     assembly = normaliseAssembly({ ...assembly, lid: assembly.lid ? 0 : lastOpen });
+    // Closed shuts the lid and snaps the clasps; opening it again opens them.
+    assembly.clasp = assembly.lid ? Math.max(assembly.clasp, CLASP.open) : 0;
     saveSettings(); markToggles(); drawAssembly({ move: true });
   });
   markToggles();

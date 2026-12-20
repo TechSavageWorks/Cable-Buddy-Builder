@@ -4,6 +4,7 @@
 // against the base end caps (overlap 0.91 to 1.00), and the SFP modules against the RJ45 module; a test checks them.
 
 import { ACCESSORIES } from './accessories.mjs';
+import { unitPositions } from './case.mjs';
 
 // Row-major 4 x 4: scale each axis by s (1 or -1), then move by t.
 const pose = (s, t) => [s[0], 0, 0, t[0], 0, s[1], 0, t[1], 0, 0, s[2], t[2], 0, 0, 0, 1];
@@ -58,13 +59,19 @@ export const VIEWS = [
 // lid: how far the case lid is open, in degrees (0 closed, 180 laid flat). out: how far the strips are slid out, in mm.
 export const LID = Object.freeze({ min: 0, max: 180, default: 110 });
 export const SLIDE = Object.freeze({ min: 0, max: 40, default: 0 });
-export const DEFAULT_ASSEMBLY = Object.freeze({ main: 'module', tongue: 'loopF', slot: 'loopM', view: 'chain', lid: LID.default, out: SLIDE.default });
+// ends: how far the parts on each end are slid off their joints, in mm. Every joint runs along z: a part on the
+// tongue end (F) comes off towards the back (-z), a part on the slot end (M) towards the port face (+z).
+export const ENDS = Object.freeze({ min: 0, max: 30, default: 0 });
+// clasp: how far the clasps are swung open, in degrees (0 snapped shut). A clasp must be open for the lid to open.
+export const CLASP = Object.freeze({ min: 0, max: 180, default: 0, free: 45, open: 135 });
+export const END_DIRECTION = Object.freeze({ tongue: -1, slot: 1 });
+export const DEFAULT_ASSEMBLY = Object.freeze({ main: 'module', tongue: 'loopF', slot: 'loopM', view: 'chain', lid: LID.default, out: SLIDE.default, ends: ENDS.default, clasp: CLASP.default });
 
 export function normaliseAssembly(a = {}) {
   const pick = (list, v, d) => list.some(x => x.key === v) ? v : d;
   const num = (v, r) => Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(r.max, Math.max(r.min, Math.round(Number(v)))) : r.default;
   return { main: pick(MAIN_PARTS, a?.main, DEFAULT_ASSEMBLY.main), tongue: pick(TONGUE_PARTS, a?.tongue, DEFAULT_ASSEMBLY.tongue), slot: pick(SLOT_PARTS, a?.slot, DEFAULT_ASSEMBLY.slot),
-    view: pick(VIEWS, a?.view, DEFAULT_ASSEMBLY.view), lid: num(a?.lid, LID), out: num(a?.out, SLIDE) };
+    view: pick(VIEWS, a?.view, DEFAULT_ASSEMBLY.view), lid: num(a?.lid, LID), out: num(a?.out, SLIDE), ends: num(a?.ends, ENDS), clasp: num(a?.clasp, CLASP) };
 }
 
 export const translate = (x, y, z) => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 0, 0, 0, 1];
@@ -84,6 +91,30 @@ export function lidMatrix(baseBounds, lidBounds, open) {
   const ly = lidBounds.lo[1] + HINGE.inset, lz = lidBounds.lo[2] + HINGE.lidZ;
   return multiply(translate(0, by, bz), multiply(rotateX(180 - open), translate(0, -ly, -lz)));
 }
+
+// A rigid row-major matrix's inverse, and a point through a matrix.
+export function invertRigid(m) {
+  const r = [[m[0], m[4], m[8]], [m[1], m[5], m[9]], [m[2], m[6], m[10]]], t = [m[3], m[7], m[11]];
+  const ti = r.map(row => -(row[0] * t[0] + row[1] * t[1] + row[2] * t[2]));
+  return [r[0][0], r[0][1], r[0][2], ti[0], r[1][0], r[1][1], r[1][2], ti[1], r[2][0], r[2][1], r[2][2], ti[2], 0, 0, 0, 1];
+}
+export const apply = (m, p) => [0, 1, 2].map(i => m[i * 4] * p[0] + m[i * 4 + 1] * p[1] + m[i * 4 + 2] * p[2] + m[i * 4 + 3]);
+
+// The clasps. Each clasp hinges on two posts on the lid's front edge (its round ears, at y -14.03 and z 3 in the
+// clasp's print position, sit in holes 5.25 mm in from the lid's lock edge and 3 mm up in the lid's) and snaps shut
+// over two pins on the base (its pins at y 4.17 go into holes 5.25 mm in from the base's lock edge, 12.79 mm up).
+// Closed, the 18.2 mm between them matches the case exactly; a test checks the fit and the swing.
+export const CLASP_FIT = Object.freeze({ inset: 5.25, baseZ: 12.79, lidZ: 3.0, ear: -14.03, pin: 4.17, mid: 3 });
+// One clasp for each lock, at the lock positions. open: the lid's angle; angle: the clasp's.
+export function claspMatrices(baseBounds, lidBounds, locks, open, angle) {
+  const by = baseBounds.lo[1] + CLASP_FIT.inset, bz = baseBounds.lo[2] + CLASP_FIT.baseZ;
+  const shut = lidMatrix(baseBounds, lidBounds, 0), hole = apply(shut, [0, lidBounds.hi[1] - CLASP_FIT.inset, lidBounds.lo[2] + CLASP_FIT.lidZ]);
+  const swing = multiply(translate(0, hole[1], hole[2]), multiply(rotateX(-angle), translate(0, -hole[1], -hole[2])));
+  const lidNow = multiply(lidMatrix(baseBounds, lidBounds, open), invertRigid(shut));
+  return unitPositions(locks).map(x => multiply(lidNow, multiply(swing, multiply(translate(x, by, bz), multiply(rotateX(-90), translate(0, -CLASP_FIT.pin, -CLASP_FIT.mid))))));
+}
+// The clasp angle drawn: a lid that is open has its clasps open.
+export const claspAngle = a => a.lid > 0 && a.clasp < CLASP.free ? CLASP.open : a.clasp;
 
 // Parts laid in a row along x in front of the case (low y), each centred on its own bounds, a gap apart.
 export function rowBeside(bounds, frontY, gap = 8) {
@@ -112,21 +143,22 @@ export function multiply(a, b) {
 
 // What to draw. Each entry: { source, matrix } where source is
 //   { engine: 'module' | 'capF' | 'capM' }, { file: '<attachment file>' } or { strips: true } (the main module's strips),
-// and matrix is row-major (null for the design frame as built).
+// and matrix is row-major (null for the design frame as built). end: 'tongue' or 'slot' for a part on that end and
+// anything beyond it, so the view can slide them off along the joint.
 export function assemblyPlan(choice) {
   const c = normaliseAssembly(choice), out = [];
   const main = MAIN_PARTS.find(x => x.key === c.main);
-  const addMain = at => {
+  const addMain = (at, end) => {
     if (main.key === 'none') return;
     const m = main.pose ? (at ? multiply(at, main.pose) : main.pose) : at;
-    out.push({ source: main.file ? { file: main.file } : { engine: 'module' }, matrix: m || null });
-    if (main.strips) out.push({ source: { strips: true }, matrix: at || null });
+    out.push({ source: main.file ? { file: main.file } : { engine: 'module' }, matrix: m || null, end });
+    if (main.strips) out.push({ source: { strips: true }, matrix: at || null, end });
   };
-  addMain(null);
-  for (const part of [TONGUE_PARTS.find(x => x.key === c.tongue), SLOT_PARTS.find(x => x.key === c.slot)]) {
+  addMain(null, null);
+  for (const [end, part] of [['tongue', TONGUE_PARTS.find(x => x.key === c.tongue)], ['slot', SLOT_PARTS.find(x => x.key === c.slot)]]) {
     if (part.key === 'none') continue;
-    out.push({ source: part.engine ? { engine: part.engine } : { file: part.file }, matrix: part.pose || null });
-    if (part.link) addMain(part.link);
+    out.push({ source: part.engine ? { engine: part.engine } : { file: part.file }, matrix: part.pose || null, end });
+    if (part.link) addMain(part.link, end);
   }
   return out;
 }

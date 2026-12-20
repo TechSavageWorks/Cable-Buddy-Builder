@@ -445,3 +445,66 @@ test('the strips view shows every strip the settings would print, numbered or bl
   assert(e.strips.every(s => !s.numbers), 'engraved strips have no separate numbers');
   assert.equal((await buildView({}, 'nope')).ok, false);
 });
+
+test('adapter M has the tongue cut and the snap-off support under both of its tongues', async () => {
+  const w = await loadManifold();
+  const m = parseStl(await readAsset('../../parts/accessories/adapter-m.stl'));
+  const mesh = new w.Mesh({ numProp: 3, vertProperties: m.vertProperties, triVerts: m.triVerts }); mesh.merge();
+  const a = new w.Manifold(mesh);
+  // Both ends are the same M tongue, so the part is its own mirror image across x = 0.
+  const left = a.trimByPlane([-1, 0, 0], 0), right = a.trimByPlane([1, 0, 0], 0).mirror([1, 0, 0]);
+  const diff = left.subtract(right).volume() + right.subtract(left).volume();
+  assert(diff < 0.5, 'the two ends differ by ' + diff + ' mm3');
+  // The +x end has the 45 degree cut under its tongue and the snap-off support, so the mirror gives the -x end both.
+  // The support wall stands on the bed under each tongue.
+  for (const s of [1, -1]) {
+    const wall = a.intersect(w.Manifold.cube([1.5, 20, 1]).translate([s > 0 ? 4.4 : -5.9, -10, 0])).volume();
+    assert(wall > 1, 'support on the bed under the ' + (s > 0 ? '+x' : '-x') + ' tongue: ' + wall);
+  }
+});
+
+test('Assembled view: every end part slides off its joint the way the joint runs, and is clear by the end of the slider', async () => {
+  const { TONGUE_PARTS, SLOT_PARTS, END_DIRECTION, ENDS, assemblyPlan } = await import('../app/engine/assembly.mjs');
+  const { man, place } = await viewTools();
+  const r = await build({ modules: { count: 1 } }, { previewOnly: true });
+  const mod = man(r.parts.module), parts = { capF: man(r.parts.capF), capM: man(r.parts.capM) };
+  const file = async f => { const p = parseStl(await readAsset('../../parts/accessories/' + f + '.stl')); return man({ positions: p.vertProperties, indices: p.triVerts }); };
+  for (const [end, list] of [['tongue', TONGUE_PARTS], ['slot', SLOT_PARTS]]) for (const p of list) {
+    if (p.key === 'none') continue;
+    const m = p.engine ? parts[p.engine] : place(await file(p.file), p.pose), d = END_DIRECTION[end];
+    // Part way off it only rubs on the joint's snap; at the end of the slider it is clear; the other way it would cut in.
+    assert(mod.intersect(m.translate([0, 0, d * 10])).volume() < 8, p.key + ' slides along its joint');
+    assert(mod.intersect(m.translate([0, 0, d * ENDS.max])).volume() < 0.01, p.key + ' comes clear');
+    assert(mod.intersect(m.translate([0, 0, -d * 3])).volume() > 30, p.key + ' the other way would cut into the module');
+    // The plan marks the part, and a module beyond a link part, with its end, so they slide together.
+    const plan = assemblyPlan({ main: 'module', tongue: end === 'tongue' ? p.key : 'none', slot: end === 'slot' ? p.key : 'none' });
+    assert(plan.filter(e => e.end === end).length === (p.link ? 3 : 1), p.key + ' marked for its end');
+    assert(plan.filter(e => !e.end).length === 2, 'the main module and its strips stay put');
+  }
+});
+
+test('the clasps hinge on the lid and snap shut over the base pins at every case size', async () => {
+  const { buildView } = await import('../app/engine/build.mjs');
+  const { lidMatrix, claspMatrices, claspAngle, normaliseAssembly, CLASP } = await import('../app/engine/assembly.mjs');
+  const { man, place } = await viewTools();
+  for (const lanes of [2, 3, 4, 6]) {
+    const r = await buildView({ case: { lanes, locks: 3 } }, 'case');
+    const bb = bounds([r.base]), lb = bounds([r.lid]), base = man(r.base), clasp = man(r.clasp);
+    const hit = (open, angle) => {
+      const lid = place(man(r.lid), lidMatrix(bb, lb, open));
+      return claspMatrices(bb, lb, 3, open, angle).map(m => { const c = place(clasp, m); return [base.intersect(c).volume(), lid.intersect(c).volume()]; });
+    };
+    // Shut: each clasp sits on the base pins and the lid posts without touching anything.
+    for (const [b, l] of hit(0, 0)) assert(b < 0.05 && l < 0.05, lanes + ' lanes: a shut clasp touches the case ' + b + ' / ' + l);
+    // Opening, it rides over the base pins (the snap), then swings clear on the lid posts.
+    for (const [b] of hit(0, 10)) assert(b > 2 && b < 40, lanes + ' lanes: the snap ' + b);
+    for (const a of [45, 90, 180]) for (const [b, l] of hit(0, a)) assert(b < 0.05 && l < 5, lanes + ' lanes: open ' + a + ' deg ' + b + ' / ' + l);
+    // It hangs on the lid: with the lid open it moves with the lid and stays clear of the base.
+    for (const [b, l] of hit(110, CLASP.open)) assert(b < 0.05 && l < 5, lanes + ' lanes: on the open lid ' + b + ' / ' + l);
+    assert(claspMatrices(bb, lb, 3, 0, 0).length === 3 && claspMatrices(bb, lb, 0, 0, 0).length === 0, 'one clasp for each lock');
+  }
+  // The lid cannot open on shut clasps: an open lid shows its clasps open.
+  assert.equal(claspAngle(normaliseAssembly({ lid: 90, clasp: 0 })), CLASP.open);
+  assert.equal(claspAngle(normaliseAssembly({ lid: 0, clasp: 0 })), 0);
+  assert.equal(claspAngle(normaliseAssembly({ lid: 90, clasp: 160 })), 160);
+});

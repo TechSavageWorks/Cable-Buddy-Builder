@@ -46,7 +46,7 @@ export function normalizeConfig(c = {}) {
       count: Number(m.count) >= 1 ? int(m.count, 1, 24, 4) : d.modules.count, orientation: m.orientation === 'portUp' ? 'portUp' : 'portDown' },
     strips: {
       enabled: s.enabled !== false, start: int(s.start, 0, 9999, 1), numbering: NUMBERINGS.includes(s.numbering) ? s.numbering : 'oddEven',
-      prefix: String(s.prefix || '').replace(/[^0-9A-Za-z\-]/g, '').slice(0, 3), style: s.style === 'engraved' ? 'engraved' : 'twoColor',
+      prefix: String(s.prefix || '').replace(/[^0-9A-Za-z\-]/g, '').slice(0, 3), style: ['engraved', 'blank'].includes(s.style) ? s.style : 'twoColor',
       blanks: int(s.blanks, 0, 24, 0), turn: turnOf(s.turn, 0),
       // Settings from 0.1.9 had one turn for both strips.
       turnBottom: turnOf(c.strips?.turnBottom ?? s.turn, 0), flip: s.flip === true,
@@ -77,8 +77,14 @@ export function stripPlan(cfg) {
   const out = [], s = cfg.strips;
   const label = n => s.prefix + n;
   // Strips number the Modules count even when the modules themselves are not printed (spares, or a re-label).
-  // Blank strips do not need the numbered ones: they print even with Print numbered strips unticked.
+  // Blank strips do not need the numbered ones: they print even with Print module strips unticked.
   const n = s.enabled ? cfg.modules.count : 0, six = [0, 1, 2, 3, 4, 5];
+  // Style Blank: the two strips of every module print without numbers, followed by any extra blank strips.
+  if (s.style === 'blank') {
+    const total = 2 * n + s.blanks;
+    for (let i = 0; i < total; i++) out.push({ key: 'blank', name: 'Strip blank' + (total > 1 ? ' ' + (i + 1) : ''), labels: null });
+    return out;
+  }
   for (let m = 0; m < n; m++) {
     const base = s.start + 12 * m;
     const sets = {
@@ -166,7 +172,7 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
       if (p.numbers && two) ps.push({ name: 'Numbers', colorKey: 'numbers', mesh: orient(p.numbers, ORIENT.faceDown) });
       return { name: s.name, extruder: C.strip, settings: STRIP_SETTINGS, parts: ps };
     });
-    groups.push({ title: two ? 'Number strips - 2 color' : 'Number strips - 1 color', items });
+    groups.push({ title: plan.every(x => !x.labels) ? 'Blank strips' : two ? 'Number strips - 2 color' : 'Number strips - 1 color', items });
   }
   // Loop end caps go with the other end caps and attachments.
   const extras = [];

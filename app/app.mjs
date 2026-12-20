@@ -292,7 +292,7 @@ function render() {
   $('numbering').value = config.strips.numbering;
   // Each numbering choice shows the first module's numbers from the chosen first number.
   for (const o of $('numbering').options) {
-    const [top, bottom] = stripPlan(normalizeConfig({ ...config, strips: { ...config.strips, enabled: true, numbering: o.value } }));
+    const [top, bottom] = stripPlan(normalizeConfig({ ...config, strips: { ...config.strips, enabled: true, style: 'twoColor', numbering: o.value } }));
     o.textContent = NUMBERING_NAMES[o.value](config.strips.start) + ': ' + top.labels.slice(0, 3).join(' ') + ' / ' + bottom.labels.slice(0, 3).join(' ')
       + (NUMBERING_VENDORS[o.value] ? ' (' + NUMBERING_VENDORS[o.value] + ')' : '');
   }
@@ -305,7 +305,9 @@ function render() {
   }
   renderColors();
   const stripControls = ['startNum', 'prefix', 'numbering', 'stripFlip'].map($).concat([...$('stripTurn').querySelectorAll('button'), ...$('stripTurnBottom').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
-  for (const el of stripControls) el.disabled = !config.strips.enabled;
+  // Blank strips have no numbers, so the numbering settings rest until a numbered style is picked again.
+  const blankOnly = config.strips.style === 'blank';
+  for (const el of stripControls) el.disabled = !config.strips.enabled || (blankOnly && !$('stripStyle').contains(el));
   const stepper = id => [$(id), ...$(id).parentElement.querySelectorAll('button')];
   // The Modules count also sets how many strips print, so it stays live when the modules themselves are off.
   for (const el of $('modOrient').querySelectorAll('button')) el.disabled = !config.modules.enabled;

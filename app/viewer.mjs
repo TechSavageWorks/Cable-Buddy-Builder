@@ -15,6 +15,41 @@ function addLights(scene) {
   const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(2, 1.5, 1); scene.add(rim);
 }
 
+// Smooth shading across curves, sharp at edges: each corner takes the area-weighted normal of the faces that meet
+// there and turn less than CREASE from its own face. Flat shading drew every small facet of a curve (hinge
+// knuckles, clasp ears, rounded pockets) in its own shade, so curved parts looked rough.
+const CREASE = Math.cos(35 * Math.PI / 180), shaded = new WeakMap(); // the same mesh is drawn many times on the plates
+export function creasedNormals(positions, indices) {
+  const nTri = indices.length / 3, fn = new Float64Array(nTri * 3), unit = new Float64Array(nTri * 3);
+  const keyOf = new Map(), vk = new Int32Array(positions.length / 3);
+  for (let v = 0; v < vk.length; v++) {
+    const k = Math.round(positions[3 * v] * 1e4) + ',' + Math.round(positions[3 * v + 1] * 1e4) + ',' + Math.round(positions[3 * v + 2] * 1e4);
+    let id = keyOf.get(k); if (id === undefined) { id = keyOf.size; keyOf.set(k, id); } vk[v] = id;
+  }
+  const around = Array.from({ length: keyOf.size }, () => []);
+  for (let f = 0; f < nTri; f++) {
+    const a = 3 * indices[3 * f], b = 3 * indices[3 * f + 1], c = 3 * indices[3 * f + 2];
+    const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2];
+    const wx = positions[c] - positions[a], wy = positions[c + 1] - positions[a + 1], wz = positions[c + 2] - positions[a + 2];
+    const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx, l = Math.hypot(x, y, z) || 1;
+    fn[3 * f] = x; fn[3 * f + 1] = y; fn[3 * f + 2] = z; unit[3 * f] = x / l; unit[3 * f + 1] = y / l; unit[3 * f + 2] = z / l;
+    for (let k = 0; k < 3; k++) around[vk[indices[3 * f + k]]].push(f);
+  }
+  const position = new Float32Array(nTri * 9), normal = new Float32Array(nTri * 9);
+  for (let f = 0; f < nTri; f++) for (let k = 0; k < 3; k++) {
+    const v = indices[3 * f + k], o = 9 * f + 3 * k;
+    position[o] = positions[3 * v]; position[o + 1] = positions[3 * v + 1]; position[o + 2] = positions[3 * v + 2];
+    let x = 0, y = 0, z = 0;
+    for (const g of around[vk[v]]) {
+      if (unit[3 * f] * unit[3 * g] + unit[3 * f + 1] * unit[3 * g + 1] + unit[3 * f + 2] * unit[3 * g + 2] < CREASE) continue;
+      x += fn[3 * g]; y += fn[3 * g + 1]; z += fn[3 * g + 2];
+    }
+    const l = Math.hypot(x, y, z) || 1;
+    normal[o] = x / l; normal[o + 1] = y / l; normal[o + 2] = z / l;
+  }
+  return { position, normal };
+}
+
 export class Viewer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -110,10 +145,11 @@ export class Viewer {
   }
 
   meshObject(mesh, color, { matrix = null } = {}) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(mesh.positions), 3));
-    g.setIndex(new THREE.BufferAttribute(Uint32Array.from(mesh.indices), 1));
-    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.62, metalness: 0.02, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    if (!shaded.has(mesh)) shaded.set(mesh, creasedNormals(mesh.positions, mesh.indices));
+    const g = new THREE.BufferGeometry(), { position, normal } = shaded.get(mesh);
+    g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const o = new THREE.Mesh(g, m);
     if (matrix) { o.matrixAutoUpdate = false; o.matrix.copy(matrix); }
     return o;

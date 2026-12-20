@@ -49,7 +49,7 @@
 
       <div class="card">
         <h2>Number strips</h2>
-        <label class="check"><input type="checkbox" id="stripsOn"> Print numbered strips <button type="button" class="tip" data-tip="Two numbered strips for each module in the Modules count. Blank strips below print either way.">?</button></label>
+        <label class="check"><input type="checkbox" id="stripsOn"> Print module strips <button type="button" class="tip" data-tip="Two strips for each module in the Modules count, numbered or, with Style Blank, plain. Extra blank strips below print either way.">?</button></label>
         <div class="row">
           <label for="startNum">First number</label>
           <input id="startNum" type="number" min="0" max="9999" step="1" class="num">
@@ -87,14 +87,15 @@
         </div>
         <label class="check"><input type="checkbox" id="stripFlip"> Flip strips <button type="button" class="tip" data-tip="Makes the strips read the right way from the other side: the numbers run the other way along the strip and turn upside down. Use it when the modules hang upside down, for example under a shelf.">?</button></label>
         <div class="row stack">
-          <span class="label">Style <button type="button" class="tip" data-tip="2 color prints the numbers as a colored inlay (needs an AMS or filament swaps). Engraved prints one color with the numbers cut in.">?</button></span>
+          <span class="label">Style <button type="button" class="tip" data-tip="2 color prints the numbers as a colored inlay (needs an AMS or filament swaps). Engraved prints one color with the numbers cut in. Blank prints every module's strips with no numbers, to write on or leave plain.">?</button></span>
           <div class="segmented" id="stripStyle" role="radiogroup">
             <button type="button" role="radio" data-value="twoColor">2 color</button>
             <button type="button" role="radio" data-value="engraved">Engraved</button>
+            <button type="button" role="radio" data-value="blank">Blank</button>
           </div>
         </div>
         <div class="row">
-          <label for="blanks">Blank strips</label>
+          <label for="blanks">Extra blank strips</label>
           <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="blanks" type="number" min="0" max="24" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
         </div>
         <p class="hint" id="stripSummary"></p>

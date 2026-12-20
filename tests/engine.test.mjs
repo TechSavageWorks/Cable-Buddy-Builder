@@ -569,3 +569,19 @@ test('a plate whose parts differ in color keeps room for the prime tower, and mo
   assert(!many.ok);
   assert.match(many.problems[0].message, /Bambu Studio takes up to 16/);
 });
+
+test('strip style Blank prints both strips of every module with no numbers, plus any extra blanks', async () => {
+  const cfg = normalizeConfig({ modules: { count: 3 }, strips: { style: 'blank', blanks: 2 } });
+  assert.equal(cfg.strips.style, 'blank');
+  const plan = stripPlan(cfg);
+  assert.equal(plan.length, 8);
+  assert(plan.every(s => s.key === 'blank' && s.labels === null));
+  assert.deepEqual(stripPlan(normalizeConfig({ modules: { count: 3 }, strips: { style: 'blank', enabled: false, blanks: 2 } })).length, 2);
+  const r = await build({ modules: { count: 2 }, strips: { style: 'blank' }, case: { enabled: false }, accessories: {}, caps: { f: 0, m: 0 }, fitTest: false });
+  assert(r.ok, JSON.stringify(r.problems));
+  const strips = r.plates.find(p => p.title === 'Blank strips');
+  assert(strips, r.plates.map(p => p.title).join());
+  assert.equal(strips.entries.length, 4);
+  assert(strips.entries.every(e => e.item.parts.length === 1 && e.item.parts[0].colorKey === 'blank'));
+  assert(!strips.multiColor);
+});

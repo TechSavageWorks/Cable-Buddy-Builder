@@ -11,6 +11,8 @@ const { bindUpdateSchedule } = require('./update-scheduler.cjs');
 const { downloadVerified } = require('./update-download.cjs');
 const { verifyWindowsIdentity } = require('./update-windows.cjs');
 const { finishInstallJobs, hashFile, isRunning } = require('./update-housekeeping.cjs');
+const { findBambuStudio, openedProjectPath, isProjectBytes, isProgram } = require('./bambu-launch.cjs');
+const { spawn } = require('node:child_process');
 const { stagePath } = require('./update-staging.cjs');
 const { safeFilename, windowPreferences, freshFolder, checkPartFiles } = require('./desktop-policy.cjs');
 const { APP_ID, releaseUrl } = require('./update-core.cjs');
@@ -192,9 +194,58 @@ function registerIpc() {
   ipcMain.handle('cbb:show-file', (e, file) => fromWindow(e, () => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); return true; }));
   ipcMain.handle('cbb:open-file', (e, file) => fromWindow(e, async () => {
     if (typeof file !== 'string' || path.extname(file).toLowerCase() !== '.3mf' || !fs.existsSync(file)) return 'Only saved 3MF projects can be opened.';
-    return shell.openPath(file);
+    const r = await openInBambu(file);
+    return r.opened ? '' : r.error;
+  }));
+  // Open the project in Bambu Studio without a save dialog: it is written to Documents\Cable Buddy Builder first.
+  ipcMain.handle('cbb:open-in-bambu', (e, { name, bytes }) => fromWindow(e, async () => {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    if (!isProjectBytes(data)) throw new Error('That is not a 3MF project.');
+    const folder = openedFolder();
+    fs.mkdirSync(folder, { recursive: true });
+    const file = openedProjectPath(folder, name || 'Cable Buddy.3mf', fs.existsSync);
+    const tmp = file + '.tmp-' + crypto.randomBytes(4).toString('hex');
+    fs.writeFileSync(tmp, Buffer.from(data));
+    fs.renameSync(tmp, file);
+    return { ...(await openInBambu(file)), path: file, folder };
+  }));
+  // The user points at bambu-studio.exe when it is not where it normally installs.
+  ipcMain.handle('cbb:find-bambu', e => fromWindow(e, async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Find Bambu Studio', buttonLabel: 'Use this program', defaultPath: process.env.ProgramFiles || app.getPath('home'),
+      filters: [{ name: 'Programs', extensions: ['exe'] }], properties: ['openFile'],
+    });
+    const exe = result.filePaths?.[0];
+    if (result.canceled || !isProgram(exe, fs.existsSync)) return { found: false };
+    writeJson(bambuFile(), { path: exe });
+    return { found: true, path: exe };
   }));
   ipcMain.handle('cbb:open-settings-folder', e => fromWindow(e, () => shell.openPath(app.getPath('userData'))));
+}
+
+const openedFolder = () => path.join(app.getPath('documents'), 'Cable Buddy Builder');
+const bambuFile = () => path.join(app.getPath('userData'), 'bambu-studio.json');
+function writeJson(file, value) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+// Bambu Studio by its own program when it can be found (so a different .3mf viewer cannot take the file),
+// otherwise whatever Windows opens .3mf files with.
+async function openInBambu(file) {
+  let saved = null;
+  try { saved = JSON.parse(fs.readFileSync(bambuFile(), 'utf8')).path; } catch { /* none picked */ }
+  const exe = findBambuStudio({ saved, exists: fs.existsSync });
+  if (exe) {
+    try {
+      const child = spawn(exe, [file], { detached: true, stdio: 'ignore', windowsHide: false });
+      child.on('error', () => {});
+      child.unref();
+      return { opened: true, how: 'bambu', exe };
+    } catch (error) { /* fall back to the file association */ }
+  }
+  const err = await shell.openPath(file);
+  return err ? { opened: false, error: err, needBambu: !exe } : { opened: true, how: 'default' };
 }
 
 function lockDownSession() {

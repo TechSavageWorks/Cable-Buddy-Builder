@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('CableBuddyDesktop', Object.freeze({
   saveFiles: (files, folderName, lastFolder) => ipcRenderer.invoke('cbb:save-files', { files: Array.from(files || [], f => ({ name: String(f.name), bytes: f.bytes })), folderName: String(folderName || ''), lastFolder }),
   showFile: file => ipcRenderer.invoke('cbb:show-file', String(file)),
   openFile: file => ipcRenderer.invoke('cbb:open-file', String(file)),
+  openInBambu: (name, bytes) => ipcRenderer.invoke('cbb:open-in-bambu', { name: String(name), bytes }),
+  findBambu: () => ipcRenderer.invoke('cbb:find-bambu'),
   openSettingsFolder: () => ipcRenderer.invoke('cbb:open-settings-folder'),
   getUpdateStatus: () => ipcRenderer.invoke('cbb:get-update-status'),
   checkUpdate: () => ipcRenderer.invoke('cbb:check-update'),

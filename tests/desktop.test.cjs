@@ -152,3 +152,25 @@ test('the portable EXE shows a Starting picture while it unpacks', () => {
   assert.equal(bmp.readUInt16LE(28), 24, 'the launcher shows 24-bit bitmaps');
   assert.deepEqual([bmp.readInt32LE(18), Math.abs(bmp.readInt32LE(22))], [640, 360]);
 });
+
+test('Open in Bambu Studio finds the program, writes a fresh project file and takes only 3MF bytes', () => {
+  const { bambuCandidates, findBambuStudio, openedProjectPath, isProjectBytes, isProgram } = require('../app/bambu-launch.cjs');
+  const env = { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Users\\Sam\\AppData\\Local' };
+  const list = bambuCandidates(env);
+  assert.equal(list[0], 'C:\\Program Files\\Bambu Studio\\bambu-studio.exe');
+  assert(list.includes('C:\\Users\\Sam\\AppData\\Local\\Programs\\Bambu Studio\\bambu-studio.exe'));
+  const on = set => p => set.includes(p);
+  assert.equal(findBambuStudio({ env, exists: on([list[1]]) }), list[1], 'the first install that exists');
+  assert.equal(findBambuStudio({ env, saved: 'D:\\Apps\\Bambu\\bambu-studio.exe', exists: on(['D:\\Apps\\Bambu\\bambu-studio.exe', list[0]]) }), 'D:\\Apps\\Bambu\\bambu-studio.exe', 'a picked program comes first');
+  assert.equal(findBambuStudio({ env, saved: 'D:\\gone.exe', exists: on([list[0]]) }), list[0], 'a picked program that is gone is skipped');
+  assert.equal(findBambuStudio({ env, exists: () => false }), null);
+  assert.equal(isProgram('C:\\x\\notes.txt', () => true), false, 'only programs');
+  const dir = path.join('docs', 'Cable Buddy Builder');
+  assert.equal(openedProjectPath(dir, 'Cable Buddy - 4 modules.3mf', () => false), path.join(dir, 'Cable Buddy - 4 modules.3mf'));
+  assert.equal(openedProjectPath(dir, 'a.3mf', on([path.join(dir, 'a.3mf'), path.join(dir, 'a (2).3mf')])), path.join(dir, 'a (3).3mf'), 'never overwrites');
+  assert.equal(path.dirname(openedProjectPath(dir, '..\\..\\evil.3mf', () => false)), dir, 'the name cannot leave the folder');
+  assert.equal(isProjectBytes(Uint8Array.from([0x50, 0x4b, ...new Array(40).fill(0)])), true);
+  assert.equal(isProjectBytes(Uint8Array.from(new Array(40).fill(0))), false, 'not a ZIP');
+  const preload = fs.readFileSync(path.join(__dirname, '..', 'app', 'preload.cjs'), 'utf8');
+  assert.match(preload, /openInBambu/); assert.match(preload, /findBambu/);
+});

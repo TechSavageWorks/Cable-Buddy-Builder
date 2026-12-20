@@ -44,11 +44,11 @@ function run(type, cfg) {
 let busyCount = 0;
 function busyText(text) { $('busyText').textContent = text + '...'; }
 async function withBusy(text, fn) {
-  busyCount++; App.busy = true; busyText(text); $('busy').hidden = false; $('saveBtn').disabled = true; $('stlBtn').disabled = true;
+  busyCount++; App.busy = true; busyText(text); $('busy').hidden = false; $('saveBtn').disabled = true; $('stlBtn').disabled = true; $('bambuBtn').disabled = true;
   try { return await fn(); }
   finally {
     busyCount--;
-    if (!busyCount) { App.busy = false; $('busy').hidden = true; $('saveBtn').disabled = false; $('stlBtn').disabled = false; }
+    if (!busyCount) { App.busy = false; $('busy').hidden = true; $('saveBtn').disabled = false; $('stlBtn').disabled = false; $('bambuBtn').disabled = false; }
   }
 }
 
@@ -489,22 +489,59 @@ function setTab(next) {
 }
 
 // ---------------------------------------------------------------- saving
+// The full project with the current colours, and its file name; null when it cannot be built.
+async function projectToWrite() {
+  if (paramProblems(config.params).length) { showProblems(paramProblems(config.params)); return null; }
+  const r = await ensureFull();
+  if (!r) return null;
+  // Colours only change the project settings, so a fresh project is written when they differ.
+  const project = r.config && JSON.stringify(r.config.colours) === JSON.stringify(config.colours) ? r : await withBusy('Writing the 3MF', () => run('full', config));
+  if (!project.ok) { showProblems(project.problems); return null; }
+  const name = 'Cable Buddy - ' + (partCounts().join(', ') || 'parts') + '.3mf';
+  return { project, name: name.length > 120 ? 'Cable Buddy.3mf' : name };
+}
+
 async function save() {
-  if (paramProblems(config.params).length) { showProblems(paramProblems(config.params)); return; }
   try {
-    const r = await ensureFull();
-    if (!r) return;
-    // Colours only change the project settings, so a fresh project is written when they differ.
-    const project = r.config && JSON.stringify(r.config.colours) === JSON.stringify(config.colours) ? r : await withBusy('Writing the 3MF', () => run('full', config));
-    if (!project.ok) { showProblems(project.problems); return; }
-    const name = 'Cable Buddy - ' + (partCounts().join(', ') || 'parts') + '.3mf';
+    const got = await projectToWrite();
+    if (!got) return;
+    const { project, name } = got;
     if (!desk) { downloadInBrowser(name, project.bytes); return; }
-    const res = await desk.saveFile(name.length > 120 ? 'Cable Buddy.3mf' : name, project.bytes, lastFolder);
+    const res = await desk.saveFile(name, project.bytes, lastFolder);
     if (!res?.saved) return;
     lastFolder = res.folder; lastSaved = res.path; saveSettings();
     savedDialog(res.path, project);
   } catch (error) {
     dialog('The 3MF was not saved', [p(error.message || String(error))], [{ label: 'Close', kind: 'primary' }]);
+  }
+}
+
+// Straight into Bambu Studio: the project is written to Documents\Cable Buddy Builder, no save dialog.
+async function openBambu() {
+  try {
+    const got = await projectToWrite();
+    if (!got) return;
+    if (!desk) { downloadInBrowser(got.name, got.project.bytes); return; }
+    const res = await withBusy('Opening Bambu Studio', () => desk.openInBambu(got.name, got.project.bytes));
+    lastSaved = res.path; saveSettings();
+    if (!res.opened) await bambuMissing(res.path, res.error);
+  } catch (error) {
+    dialog('Could not open Bambu Studio', [p(error.message || String(error))], [{ label: 'Close', kind: 'primary' }]);
+  }
+}
+
+async function bambuMissing(file, error) {
+  const choice = await dialog('Bambu Studio was not found', [
+    p('The project is written, but Bambu Studio could not be started' + (error ? ': ' + error : '.')),
+    p('If Bambu Studio is installed somewhere else, find bambu-studio.exe and the app will use it from now on.'),
+    copyLine(file),
+  ], [{ label: 'Show in folder', value: 'folder' }, { label: 'Close', value: 'close' }, { label: 'Find Bambu Studio', value: 'find', kind: 'primary' }]);
+  if (choice === 'folder') desk.showFile(file);
+  if (choice === 'find') {
+    const found = await desk.findBambu();
+    if (!found?.found) return;
+    const err = await desk.openFile(file);
+    if (err) dialog('Could not open the project', [p(err), p('Open Bambu Studio and use File, then Open Project, to open it.'), copyLine(file)], [{ label: 'Close', kind: 'primary' }]);
   }
 }
 
@@ -549,7 +586,7 @@ async function savedDialog(file, project) {
   if (choice === 'folder') desk.showFile(file);
   if (choice === 'open') {
     const err = await desk.openFile(file);
-    if (err) dialog('Could not open the project', [p(err), p('Open Bambu Studio and use File, then Open Project, to open it.'), copyLine(file)], [{ label: 'Close', kind: 'primary' }]);
+    if (err) await bambuMissing(file, err);
   }
 }
 
@@ -598,7 +635,7 @@ function helpDialog() {
     'Click Save 3MF. Open the file in Bambu Studio, check the filaments for each plate, then slice and print.',
   ]) { const li = document.createElement('li'); li.textContent = t; steps.append(li); }
   const keys = document.createElement('ul');
-  for (const t of ['Drag in the 3D view to turn it, right-drag to move it, use the wheel to zoom.', 'The view stays where you leave it when you change a setting. Double-click or press Home to fit it again. Arrow keys turn it when it has focus.', 'Page Up and Page Down step through the plates.', 'Ctrl+S saves the 3MF. Ctrl+Shift+S saves each part as its own STL. F1 opens this guide.']) {
+  for (const t of ['Drag in the 3D view to turn it, right-drag to move it, use the wheel to zoom.', 'The view stays where you leave it when you change a setting. Double-click or press Home to fit it again. Arrow keys turn it when it has focus.', 'Page Up and Page Down step through the plates.', 'Ctrl+B opens the project straight in Bambu Studio. Ctrl+S saves the 3MF. Ctrl+Shift+S saves each part as its own STL. F1 opens this guide.']) {
     const li = document.createElement('li'); li.textContent = t; keys.append(li);
   }
   const body = [steps, p('In the 3D view'), keys, p('Your choices are saved automatically and come back next time.')];
@@ -724,15 +761,17 @@ async function start() {
   $('nextPlate').addEventListener('click', () => selectPlate(showingAll ? plateIndex : plateIndex + 1));
   $('saveBtn').addEventListener('click', save);
   $('stlBtn').addEventListener('click', saveStls);
+  $('bambuBtn').addEventListener('click', openBambu);
   document.addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); helpDialog(); }
     if (e.key.toLowerCase() === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!App.busy) (e.shiftKey ? saveStls : save)(); }
+    if (e.key.toLowerCase() === 'b' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!App.busy) openBambu(); }
     if (tab === 'plates' && full && (e.key === 'PageUp' || e.key === 'PageDown') && !e.target.closest('input, select')) {
       e.preventDefault(); selectPlate(plateIndex + (e.key === 'PageDown' ? 1 : -1));
     }
   });
   if (desk) desk.appInfo().then(i => { $('version').textContent = 'v' + i.version + (i.packaged ? '' : ' dev'); }).catch(() => {});
-  else $('version').textContent = 'browser';
+  else { $('version').textContent = 'browser'; $('bambuBtn').hidden = true; }
   await refresh();
   App.ready = true;
 }

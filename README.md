@@ -50,7 +50,8 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 ### Print
 - **Assembled view** in your colours. At the top of the view, **Module** picks the RJ45 module, the SFP long module or the SFP and LC long module. **Tongue end** and **Slot end** fit any end cap, long end cap, SFP short part or hanger, or an adapter with a second module beyond it. The **Strips** and **Numbers** chips show or hide the number strips.
 - **Print plates view** with one plate per part group, in neat rows that share one left edge, centred on the bed and clear of the keep-clear corner and the prime tower.
-- **Save 3MF** names the file after what is in it and offers **Open in Bambu Studio** and **Show in folder**.
+- **Open in Bambu Studio** opens the project straight in Bambu Studio with no save dialog. The file is kept in `Documents\Cable Buddy Builder`, named after what is in it, and never overwrites an earlier one. If Bambu Studio is not in its usual place, the app asks you to find `bambu-studio.exe` once.
+- **Save 3MF** saves the project where you choose, names the file after what is in it and offers **Open in Bambu Studio** and **Show in folder**.
 - **Save STLs** writes each different part as its own STL, in print position, into a new folder inside the one you pick. Copies (4 modules) are one file; the list says how many to print. A 2 colour strip gets one file for the strip and one for its numbers.
 
 ## Screenshots
@@ -103,11 +104,11 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 
 1. Download `Cable_Buddy_Builder_<version>_Windows_x64.exe` from the [latest release](https://github.com/TechSavageWorks/Cable-Buddy-Builder/releases/latest).
 2. Double-click it. A **Starting** picture shows while it unpacks itself, usually for a few seconds, then the builder opens.
-3. Under **What to print**, keep **Strip fit test** ticked and click **Save 3MF**.
+3. Under **What to print**, keep **Strip fit test** ticked and click **Open in Bambu Studio** (or **Save 3MF** to choose where it goes).
 4. Open the file in Bambu Studio and print plate 1, **Strip fit test - print first**.
 5. Slide each test strip into the test block. Pick the one that goes in with a light push and stays put; its gap is printed on it.
 6. Open **Strip fit**, set **Strip end gap** to that number, and untick **Strip fit test**.
-7. Choose your modules, strips, case and attachments, check **Print plates**, then click **Save 3MF** and print.
+7. Choose your modules, strips, case and attachments, check **Print plates**, then click **Open in Bambu Studio** and print.
 
 ## How to use
 
@@ -122,6 +123,7 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 | Double-click or Home | Fit the view again (it otherwise stays where you leave it when you change a setting) |
 | Arrow keys | Turn the view when it has focus |
 | Page Up / Page Down | Previous or next plate |
+| Ctrl+B | Open in Bambu Studio |
 | Ctrl+S | Save 3MF |
 | Ctrl+Shift+S | Save STLs |
 | F1 | Open the guide |
@@ -147,12 +149,15 @@ The app checks this repository's releases when it starts and every few minutes w
 | Settings and your last choices | `%APPDATA%\Cable Buddy Builder\settings.json` |
 | Window size and position | `%APPDATA%\Cable Buddy Builder\window-state.json` |
 | Downloaded updates | `%APPDATA%\Cable Buddy Builder\updates` |
+| Projects opened in Bambu Studio | `Documents\Cable Buddy Builder` |
+| Where Bambu Studio is, if you found it yourself | `%APPDATA%\Cable Buddy Builder\bambu-studio.json` |
 | Saved 3MF files | The folder you pick; the app remembers the last one |
 | Saved STL files | A new folder, `Cable Buddy STLs - ...`, inside the folder you pick |
 | Module, ends and chips chosen in the Assembled view | Saved with your settings |
 
 ## Troubleshooting
 
+- **Open in Bambu Studio says Bambu Studio was not found:** click **Find Bambu Studio** and pick `bambu-studio.exe` (normally in `C:\Program Files\Bambu Studio`). The project is already in `Documents\Cable Buddy Builder`.
 - **The footer lists a problem and Save 3MF is greyed out:** the named settings cannot work together. Change one of them or click **Reset** beside it.
 - **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm. A strip that bows out in the middle is too long: raise the gap, and keep **Keys per strip** at 1 or more. If a key is hard to slide in, raise **Key gap** by 0.05 mm. If the middle of a strip stops short and has to be pressed in from the front, lower **Key snap height**.
 - **Bambu Studio asks about the printer or filaments:** keep the project's settings, or pick your own printer and filaments before slicing.

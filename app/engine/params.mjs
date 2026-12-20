@@ -12,7 +12,7 @@ export const GROUPS = [
 ];
 
 export const PARAMS = [
-  { key: 'StripGap', group: 'fit', label: 'Strip end gap', def: 0.25, min: 0.05, max: 0.60, step: 0.01,
+  { key: 'StripGap', group: 'fit', label: 'Strip end gap', def: 0.20, min: 0.05, max: 0.60, step: 0.01,
     help: 'Gap at each dovetail end of a strip, square to the slope. Bigger slides in more easily; smaller holds tighter. The fit test prints this value and the ones around it.' },
   { key: 'StripFootChamfer', group: 'fit', label: 'Face end chamfer', def: 0.30, min: 0.00, max: 0.60, step: 0.05,
     help: 'Chamfer on the two short edges of the numbered face. The face prints on the bed, where the first layer spreads a little; without it the strip ends bind in the pocket mouth and the strip bows out.' },
@@ -25,7 +25,7 @@ export const PARAMS = [
   { key: 'StripThick', group: 'fit', label: 'Strip thickness', def: 1.40, min: 1.20, max: 1.80, step: 0.05,
     help: 'Thickness of a number strip. The pocket gets deeper to match.' },
   { key: 'StripLeadIn', group: 'fit', label: 'Lead-in chamfer', def: 0.40, min: 0.00, max: 0.80, step: 0.05,
-    help: 'Chamfer on the top and bottom back edges of a strip, so either edge goes into the pocket first.' },
+    help: 'A small slope cut along the back edges of a strip, top and bottom, like the bevel on a key. It lets the strip find the pocket and slide in instead of catching on the lip, whichever way up it goes in.' },
 
   { key: 'KeyCount', group: 'key', label: 'Keys per strip', unit: '', def: 1, min: 0, max: 3, step: 1,
     help: 'Dovetail keys on the back of each strip that slide down matching channels in the pocket wall and hold the middle of the strip in. 1 is one key in the middle, 2 puts one behind each of the walls either side of it, 3 is the middle and two further out. 0 turns them off.' },
@@ -38,8 +38,8 @@ export const PARAMS = [
   { key: 'KeyGap', group: 'key', label: 'Key gap', def: 0.15, min: 0.05, max: 0.40, step: 0.01,
     help: 'Gap round each key in its channel, square to the slope. Bigger slides in more easily; smaller holds the middle tighter. The fit test uses it.' },
 
-  { key: 'KeyBump', group: 'key', label: 'Key snap height', def: 0.35, min: 0.00, max: 1.20, step: 0.05,
-    help: 'How far the snap bump stands out from the back of the middle key. The key only lets the strip move out about a quarter of a millimetre, so a taller bump stops the strip sliding down flush. 0 leaves the bump off.' },
+  { key: 'KeyBump', group: 'key', label: 'Key snap height', def: 0.70, min: 0.00, max: 1.20, step: 0.05,
+    help: 'How far the snap bump stands out from the back of the middle key. The key lets the strip move out about 0.3 mm and the bump slope takes about 0.2 mm, so below 0.5 the bump never catches. 0.70 catches by about 0.2 mm, a light click. Taller holds harder, but past about 1.0 the middle of the strip has to be pressed in from the front. 0 leaves the bump off.' },
 
   { key: 'BumpClear', group: 'snap', label: 'Snap bump clearance', def: 0.20, min: 0.00, max: 0.60, step: 0.05,
     help: 'Clearance between the snap bump and the tip of the groove. Smaller gives a firmer click.' },

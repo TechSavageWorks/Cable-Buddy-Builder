@@ -3,6 +3,7 @@
 // Each view (assembly, plates) keeps its own camera: a redraw after a settings change never moves it.
 import * as THREE from '../node_modules/three/build/three.module.js';
 import { columns } from './engine/bambu.mjs';
+import { partColour } from './engine/colours.mjs';
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
@@ -150,6 +151,8 @@ export class Viewer {
   // One plate's bed, blocked corner, prime tower spot and parts, with the bed's front-left corner at (0, 0).
   plateGroup(plate, index, colours, bed) {
     const [W, D] = bed, ext = [colours.body, colours.strip, colours.numbers];
+    // Each part in its own colour; extruder numbers only for parts built before colour keys.
+    const colourOf = p => p.colourKey ? partColour(colours, p.colourKey) : ext[(p.extruder || 1) - 1] || colours.body;
     const g = new THREE.Group(); g.userData.plate = index;
     // See-through beds, so parts on other plates and from below stay visible.
     const bedMat = new THREE.MeshStandardMaterial({ color: css('--bed', '#3a4049'), roughness: 0.95, transparent: true, opacity: 0.45, depthWrite: false });
@@ -164,7 +167,7 @@ export class Viewer {
       t.position.set(plate.tower[0] + 17.5, plate.tower[1] + 22.5, 10); g.add(t);
     }
     for (const e of plate.entries) for (const p of e.parts) {
-      const o = this.meshObject(p.mesh, ext[(p.extruder || 1) - 1] || colours.body);
+      const o = this.meshObject(p.mesh, colourOf(p));
       o.position.set(e.x, e.y, 0); g.add(o);
     }
     return g;

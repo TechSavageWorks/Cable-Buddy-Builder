@@ -144,20 +144,20 @@ export function multiply(a, b) {
 // What to draw. Each entry: { source, matrix } where source is
 //   { engine: 'module' | 'capF' | 'capM' }, { file: '<attachment file>' } or { strips: true } (the main module's strips),
 // and matrix is row-major (null for the design frame as built). end: 'tongue' or 'slot' for a part on that end and
-// anything beyond it, so the view can slide them off along the joint.
+// anything beyond it, so the view can slide them off along the joint. colourKey: which colour the part takes (colours.mjs).
 export function assemblyPlan(choice) {
   const c = normaliseAssembly(choice), out = [];
   const main = MAIN_PARTS.find(x => x.key === c.main);
   const addMain = (at, end) => {
     if (main.key === 'none') return;
     const m = main.pose ? (at ? multiply(at, main.pose) : main.pose) : at;
-    out.push({ source: main.file ? { file: main.file } : { engine: 'module' }, matrix: m || null, end });
+    out.push({ source: main.file ? { file: main.file } : { engine: 'module' }, matrix: m || null, end, colourKey: main.key });
     if (main.strips) out.push({ source: { strips: true }, matrix: at || null, end });
   };
   addMain(null, null);
   for (const [end, part] of [['tongue', TONGUE_PARTS.find(x => x.key === c.tongue)], ['slot', SLOT_PARTS.find(x => x.key === c.slot)]]) {
     if (part.key === 'none') continue;
-    out.push({ source: part.engine ? { engine: part.engine } : { file: part.file }, matrix: part.pose || null, end });
+    out.push({ source: part.engine ? { engine: part.engine } : { file: part.file }, matrix: part.pose || null, end, colourKey: part.engine || part.key });
     if (part.link) addMain(part.link, end);
   }
   return out;

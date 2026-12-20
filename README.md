@@ -50,6 +50,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 ### Print
 - **Assembled view** in your colours. **Show** picks what to look at: the module chain, the case, the case hinge test, the strip fit test, every number strip, or any one attachment, so every part that can print can be looked at before it is printed. In the module chain, **Module** picks the RJ45 module, the SFP long module or the SFP and LC long module. **Tongue end** and **Slot end** fit any end cap, long end cap, SFP short part or hanger, or an adapter with a second module beyond it. The **Strips** and **Numbers** chips show or hide the number strips.
 - **Move the parts.** In the case and hinge test, drag **Lid** to open and close the lid on its hinge, or click **Closed** to shut it and snap the clasps. In the case, a clasp sits on each lock, hinged on the lid: drag **Clasps** to swing them open and snap them shut (the lid opens only with them open). In the module chain, drag **Ends out** to slide the end caps and other end parts off their joints, and **Strips out** to slide the strips out of their pockets; **Strips out** works in the strip fit test too.
+- **Colours for every part:** a colour for each group (modules and caps, strips, numbers, case, attachments, fit test) and, under **Each part**, for each kind of part on its own. Each different colour is one filament in the 3MF, with flush volumes worked out for every pair.
 - **Print plates view** with one plate per part group, in neat rows that share one left edge, centred on the bed and clear of the keep-clear corner and the prime tower.
 - **Open in Bambu Studio** opens the project straight in Bambu Studio with no save dialog. The file is kept in `Documents\Cable Buddy Builder`, named after what is in it, and never overwrites an earlier one. If Bambu Studio is not in its usual place, the app asks you to find `bambu-studio.exe` once.
 - **Save 3MF** saves the project where you choose, names the file after what is in it and offers **Open in Bambu Studio** and **Show in folder**.
@@ -67,6 +68,12 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <summary><b>The case with its lid open</b></summary>
 <br>
 <img src="docs/images/case-open.png" alt="The 3-lane case in the Assembled view with its lid open on the hinge and a clasp hanging open from each of its three locks, with Show set to Case, the Lid slider at 110 degrees and the Clasps slider at 135 degrees" width="900">
+</details>
+
+<details>
+<summary><b>Colours for each group and each part</b></summary>
+<br>
+<img src="docs/images/colours.png" alt="The Colours card with the Case group set to blue and Each part open, beside the open case in the Assembled view drawn in blue with orange clasps" width="900">
 </details>
 
 <details>
@@ -120,7 +127,8 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 ## How to use
 
 - **Assembled** and **Print plates** switch the 3D view. In **Assembled**, **Show** picks any part that can print; drag **Lid** and **Clasps** to open the case, **Ends out** to slide the end parts off and **Strips out** to slide the strips out. For the module chain, pick the **Module** and what goes on the **Tongue end** and **Slot end** at the top of the view, and use the **Strips** and **Numbers** chips; the view keeps its angle. Double-click to fit a longer chain. In **Print plates**, click a numbered thumbnail, click a plate in the view, or use the arrows beside the plate name. **All plates** shows the whole grid.
-- A **2 colour** badge marks the plate that needs three filaments and a prime tower.
+- **Colours** sets one colour for each group: Modules and caps, Number strips, Numbers, Case, Attachments and Strip fit test. Case, Attachments and Strip fit test follow Modules and caps until you give them their own. Open **Each part** to colour any kind of part on its own, such as the clasps or one attachment; **Reset** puts a part back to its group's colour. Each different colour becomes one filament slot in Bambu Studio, up to 16.
+- A **2 colours** (or more) badge marks a plate whose parts use more than one filament; it keeps room for a prime tower.
 - The **?** next to a setting explains it. The **?** at the top right opens the built-in guide.
 - The sun and moon button switches between system, light and dark themes.
 
@@ -161,6 +169,7 @@ The app checks this repository's releases when it starts and every few minutes w
 | Saved 3MF files | The folder you pick; the app remembers the last one |
 | Saved STL files | A new folder, `Cable Buddy STLs - ...`, inside the folder you pick |
 | What the Assembled view shows, its chips and sliders | Saved with your settings |
+| Group and part colours | Saved with your settings |
 
 ## Troubleshooting
 

@@ -14,8 +14,9 @@ self.onmessage = async event => {
       out.bytes = r.bytes;
       out.summary = r.summary;
       out.solidVolume = r.solidVolume;
+      out.palette = r.palette;
       out.plates = r.plates.map(p => ({ title: p.title, multiColour: p.multiColour, tower: p.tower,
-        entries: p.entries.map(e => ({ x: e.x, y: e.y, name: e.item.name, parts: e.item.parts.map(q => ({ name: q.name, extruder: q.extruder, mesh: q.mesh })) })) }));
+        entries: p.entries.map(e => ({ x: e.x, y: e.y, name: e.item.name, parts: e.item.parts.map(q => ({ name: q.name, extruder: q.extruder, colourKey: q.colourKey, mesh: q.mesh })) })) }));
     }
     self.postMessage({ id, result: out });
   } catch (error) {

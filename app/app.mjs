@@ -6,6 +6,7 @@ import { Viewer } from './viewer.mjs';
 import { stlFiles } from './engine/stl.mjs';
 import { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, VIEWS, LID, CLASP, TURN_Z_180, END_DIRECTION, claspMatrices, claspAngle, normaliseAssembly, assemblyPlan, multiply, translate, lidMatrix, rowBeside, fitStripMatrices } from './engine/assembly.mjs';
 import { readAsset, parseStl, bounds } from './engine/mesh.mjs';
+import { COLOUR_GROUPS, COLOUR_PARTS, partColour, groupColour, colourPattern } from './engine/colours.mjs';
 import { zipSync } from '../node_modules/fflate/esm/browser.js';
 
 const SCHEMA = 1;
@@ -92,7 +93,6 @@ const NUMBERING_VENDORS = {
   inOrder: '',
   rows: 'standard 48-port patch panels',
 };
-const colourInputs = { colBody: 'body', colStrip: 'strip', colNumbers: 'numbers' };
 
 function edit(change, { rebuild = true } = {}) {
   const c = structuredClone(config);
@@ -126,9 +126,6 @@ function bindControls() {
       const next = opts[(i + (e.key === 'ArrowRight' ? 1 : opts.length - 1)) % opts.length];
       next.focus(); edit(c => set(c, next.dataset.value)); e.preventDefault();
     });
-  }
-  for (const [id, key] of Object.entries(colourInputs)) {
-    $(id).addEventListener('input', () => edit(c => { c.colours[key] = $(id).value; }, { rebuild: false }));
   }
   $('resetAll').addEventListener('click', async () => {
     const ok = await dialog('Reset everything?', [p('Every part count, number setting, colour and measurement goes back to its default.')],
@@ -178,6 +175,68 @@ function buildAccessories() {
     c.caps = { f: Math.max(1, c.caps.f), m: Math.max(1, c.caps.m) };
   }));
   $('accNone').addEventListener('click', () => edit(c => { c.accessories = {}; c.caps = { f: 0, m: 0 }; }));
+}
+
+// The Colours card: one colour for each group, and under Each part a colour for every kind of part.
+// A part follows its group until it is given its own colour; Case, Attachments and Strip fit test follow Modules and caps.
+function editColours(change) {
+  const before = colourPattern(config.colours);
+  edit(change, { rebuild: false });
+  // Which parts share a colour sets which plates keep room for the prime tower, so the plates are laid out again.
+  if (colourPattern(config.colours) !== before && tab === 'plates') schedulePreview();
+}
+
+function colourRow(id, text, onInput, onReset, resetTitle) {
+  const row = document.createElement('div'); row.className = 'param colour-row';
+  const head = document.createElement('div'); head.className = 'param-head';
+  const label = document.createElement('label'); label.htmlFor = id; label.textContent = text;
+  const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'reset'; reset.textContent = 'Reset'; reset.title = resetTitle;
+  const input = document.createElement('input'); input.type = 'color'; input.id = id;
+  input.addEventListener('input', () => onInput(input.value.toUpperCase()));
+  reset.addEventListener('click', onReset);
+  head.append(label, reset, input); row.append(head);
+  const follows = document.createElement('div'); follows.className = 'follows'; row.append(follows);
+  return row;
+}
+
+function buildColourCard() {
+  for (const g of COLOUR_GROUPS) {
+    const followsBody = g.def === null;
+    $('colourGroups').append(colourRow('cg_' + g.id, g.title,
+      v => editColours(c => { c.colours[g.id] = v; }),
+      () => editColours(c => { c.colours[g.id] = g.def; }),
+      followsBody ? 'Back to the Modules and caps colour' : 'Back to ' + g.def));
+  }
+  for (const g of COLOUR_GROUPS) {
+    const h = document.createElement('h3'); h.textContent = g.title; $('colourParts').append(h);
+    for (const part of COLOUR_PARTS.filter(x => x.group === g.id)) {
+      $('colourParts').append(colourRow('cp_' + part.key, part.name,
+        v => editColours(c => { c.colours.parts[part.key] = v; }),
+        () => editColours(c => { delete c.colours.parts[part.key]; }),
+        'Back to the ' + g.title + ' colour'));
+    }
+  }
+}
+
+function renderColours() {
+  const c = config.colours;
+  for (const g of COLOUR_GROUPS) {
+    const input = $('cg_' + g.id), row = input.closest('.param');
+    input.value = groupColour(c, g.id).toLowerCase();
+    row.classList.toggle('changed', g.def === null ? c[g.id] !== null : c[g.id] !== g.def);
+    row.querySelector('.follows').textContent = g.def === null && c[g.id] === null ? 'Same as Modules and caps' : '';
+  }
+  let own = 0;
+  for (const part of COLOUR_PARTS) {
+    const input = $('cp_' + part.key), row = input.closest('.param'), set = Boolean(c.parts[part.key]);
+    input.value = partColour(c, part.key).toLowerCase();
+    row.classList.toggle('changed', set);
+    row.querySelector('.follows').textContent = set ? '' : 'Same as ' + COLOUR_GROUPS.find(x => x.id === part.group).title;
+    if (set) own++;
+  }
+  $('colourPartsCount').textContent = own ? own + ' set' : '';
+  const n = new Set(COLOUR_PARTS.map(x => partColour(c, x.key))).size;
+  $('colourHint').textContent = n + (n === 1 ? ' colour' : ' different colours') + ' set. Each different colour the chosen parts use becomes one filament slot in Bambu Studio (up to 16). You can change them there too.';
 }
 
 function buildParamCards() {
@@ -244,7 +303,7 @@ function render() {
       b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1;
     }
   }
-  for (const [id, key] of Object.entries(colourInputs)) $(id).value = config.colours[key].toLowerCase();
+  renderColours();
   const stripControls = ['startNum', 'prefix', 'numbering', 'stripFlip'].map($).concat([...$('stripTurn').querySelectorAll('button'), ...$('stripTurnBottom').querySelectorAll('button'), ...$('stripStyle').querySelectorAll('button')]);
   for (const el of stripControls) el.disabled = !config.strips.enabled;
   const stepper = id => [$(id), ...$(id).parentElement.querySelectorAll('button')];
@@ -366,8 +425,8 @@ const boundsOf = mesh => bounds([mesh]);
 
 // What the Assembled view draws: [{ mesh, colour, matrix }]. null when there is nothing to draw yet.
 async function assemblyItems(v) {
-  const colours = config.colours, a = assembly;
-  if (v.file) return [{ mesh: await fileMesh(v.file), colour: colours.body, matrix: null }];
+  const a = assembly, col = key => partColour(config.colours, key);
+  if (v.file) return [{ mesh: await fileMesh(v.file), colour: col(v.key), matrix: null }];
   if (v.key === 'chain') {
     if (!preview) return null;
     const parts = preview.parts, items = [];
@@ -383,29 +442,30 @@ async function assemblyItems(v) {
           if (!s) return;
           // Both pockets open at the port face, so both strips slide out upwards: lift after the flip, not before it.
           const m = multiply(lift, i ? (at ? multiply(at, STRIP_FLIP) : STRIP_FLIP) : (at || translate(0, 0, 0)));
-          items.push({ mesh: s.body, colour: colours.strip, matrix: m });
-          if (twoColour && s.numbers) items.push({ mesh: s.numbers, colour: colours.numbers, matrix: m });
+          items.push({ mesh: s.body, colour: col(key === 'blank' || key === 'preview' ? 'blank' : 'strip'), matrix: m });
+          if (twoColour && s.numbers) items.push({ mesh: s.numbers, colour: col('numbers'), matrix: m });
         });
       } else if (e.source.engine) {
-        if (parts[e.source.engine]) items.push({ mesh: parts[e.source.engine], colour: colours.body, matrix: at });
-      } else items.push({ mesh: await fileMesh(e.source.file), colour: colours.body, matrix: at });
+        if (parts[e.source.engine]) items.push({ mesh: parts[e.source.engine], colour: col(e.colourKey), matrix: at });
+      } else items.push({ mesh: await fileMesh(e.source.file), colour: col(e.colourKey), matrix: at });
     }
     return items;
   }
   const r = await viewData(v.key);
   if (!r.ok) { showProblems(r.problems); return null; }
   if (v.key === 'case' || v.key === 'hingeTest') {
-    const bb = boundsOf(r.base), items = [{ mesh: r.base, colour: colours.body, matrix: null }, { mesh: r.lid, colour: colours.body, matrix: lidMatrix(bb, boundsOf(r.lid), a.lid) }];
+    const test = v.key === 'hingeTest', bb = boundsOf(r.base);
+    const items = [{ mesh: r.base, colour: col(test ? 'hingeTest' : 'caseBase'), matrix: null }, { mesh: r.lid, colour: col(test ? 'hingeTest' : 'caseLid'), matrix: lidMatrix(bb, boundsOf(r.lid), a.lid) }];
     // A clasp on each lock, hinged on the lid; the lane dividers lie in a row in front of the case.
-    if (r.clasps) for (const m of claspMatrices(bb, boundsOf(r.lid), r.clasps, a.lid, claspAngle(a))) items.push({ mesh: r.clasp, colour: colours.body, matrix: m });
+    if (r.clasps) for (const m of claspMatrices(bb, boundsOf(r.lid), r.clasps, a.lid, claspAngle(a))) items.push({ mesh: r.clasp, colour: col('clasp'), matrix: m });
     const loose = Array(r.dividers || 0).fill(r.divider);
-    rowBeside(loose.map(boundsOf), bb.lo[1] - 14).forEach((m, i) => items.push({ mesh: loose[i], colour: colours.body, matrix: m }));
+    rowBeside(loose.map(boundsOf), bb.lo[1] - 14).forEach((m, i) => items.push({ mesh: loose[i], colour: col('divider'), matrix: m }));
     // Turned round, so the camera looks at the front of the case with the hinge at the back.
     return items.map(it => ({ ...it, matrix: multiply(TURN_Z_180, it.matrix || translate(0, 0, 0)) }));
   }
   if (v.key === 'fitTest') {
-    const items = [{ mesh: r.block, colour: colours.body, matrix: null }];
-    fitStripMatrices(r.strips.length, a.out).forEach((m, i) => items.push({ mesh: r.strips[i], colour: colours.body, matrix: m }));
+    const items = [{ mesh: r.block, colour: col('fitBlock'), matrix: null }];
+    fitStripMatrices(r.strips.length, a.out).forEach((m, i) => items.push({ mesh: r.strips[i], colour: col('fitStrip'), matrix: m }));
     return items;
   }
   if (v.key === 'strips') {
@@ -415,8 +475,8 @@ async function assemblyItems(v) {
     const two = shown.numbers;
     r.strips.forEach((s, i) => {
       const m = translate(-(i % 2) * w, 0, -Math.floor(i / 2) * h);   // the view looks at the strips with +x to the left
-      items.push({ mesh: s.body, colour: colours.strip, matrix: m });
-      if (two && s.numbers) items.push({ mesh: s.numbers, colour: colours.numbers, matrix: m });
+      items.push({ mesh: s.body, colour: col(s.blank ? 'blank' : 'strip'), matrix: m });
+      if (two && s.numbers) items.push({ mesh: s.numbers, colour: col('numbers'), matrix: m });
     });
     return items;
   }
@@ -497,7 +557,8 @@ function redrawColours() {
   else if (full && fullKey === stripColours(key())) drawPlate();
 }
 // Colours do not change the geometry, so a built project stays valid when only colours change.
-const stripColours = k => { const c = JSON.parse(k); delete c.colours; return JSON.stringify(c); };
+// Which parts share a colour does change the plates (a plate with two colours keeps room for the prime tower), so the key keeps that.
+const stripColours = k => { const c = JSON.parse(k); c.colours = colourPattern(c.colours); return JSON.stringify(c); };
 
 async function ensureFull() {
   const k = stripColours(key());
@@ -539,7 +600,8 @@ function drawPlate() {
     const img = document.createElement('img'); img.src = thumbs[i]; img.alt = '';
     const num = document.createElement('span'); num.className = 'num'; num.textContent = i + 1;
     b.append(img, num);
-    if (pl.multiColour) { const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = '2 colour'; b.append(badge); }
+    const used = new Set(pl.entries.flatMap(e => e.parts.map(q => partColour(config.colours, q.colourKey)))).size;
+    if (used > 1) { const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = used + ' colours'; b.append(badge); }
     b.addEventListener('click', () => selectPlate(i));
     return b;
   });
@@ -836,6 +898,7 @@ async function start() {
   applyTheme();
   buildAccessories();
   buildParamCards();
+  buildColourCard();
   bindControls();
   bindTooltips();
   bindUpdates();

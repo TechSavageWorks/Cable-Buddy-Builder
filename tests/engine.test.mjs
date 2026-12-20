@@ -508,3 +508,58 @@ test('the clasps hinge on the lid and snap shut over the base pins at every case
   assert.equal(claspAngle(normaliseAssembly({ lid: 0, clasp: 0 })), 0);
   assert.equal(claspAngle(normaliseAssembly({ lid: 90, clasp: 160 })), 160);
 });
+
+test('colours: parts follow their group until set, groups follow Modules and caps, old settings still load', async () => {
+  const { normaliseColours, partColour, colourPattern, COLOUR_PARTS } = await import('../app/engine/colours.mjs');
+  const old = normaliseColours({ body: '#112233', strip: '#ffffff', numbers: '#000000' });
+  assert.deepEqual(old, { body: '#112233', strip: '#FFFFFF', numbers: '#000000', case: null, attachments: null, fitTest: null, parts: {} });
+  assert.equal(partColour(old, 'caseLid'), '#112233');
+  assert.equal(partColour(old, 'blank'), '#FFFFFF');
+  const c = normaliseColours({ ...old, case: '#00ff00', parts: { clasp: '#FF0000', nope: '#123456', module: 'red' } });
+  assert.deepEqual(c.parts, { clasp: '#FF0000' });
+  assert.equal(partColour(c, 'caseBase'), '#00FF00');
+  assert.equal(partColour(c, 'clasp'), '#FF0000');
+  assert.equal(partColour(c, 'capF'), '#112233');
+  for (const p of COLOUR_PARTS) assert(/^#[0-9A-F]{6}$/.test(partColour(c, p.key)), p.key);
+  // The pattern says only which parts share a colour.
+  assert.equal(colourPattern(old), colourPattern(normaliseColours({ body: '#445566' })));
+  assert.notEqual(colourPattern(old), colourPattern(c));
+});
+
+test('each different colour is its own filament, with every per-filament setting grown to match', async () => {
+  const colours = { body: '#5E43B7', strip: '#FFFFFF', numbers: '#000000', case: '#2266AA', parts: { clasp: '#DD3322', module: '#5E43B7' } };
+  const r = await build({ colours });
+  assert(r.ok, JSON.stringify(r.problems));
+  assert.deepEqual(r.palette, ['#5E43B7', '#FFFFFF', '#000000', '#2266AA', '#DD3322']);
+  const extruders = title => [...new Set(r.plates.find(p => p.title === title).entries.flatMap(e => e.item.parts.map(q => q.extruder)))];
+  assert.deepEqual(extruders('Case 3-lane base'), [4]);
+  assert.deepEqual(extruders('Case clasps'), [5]);
+  assert.deepEqual(extruders('Modules - port side down'), [1]);
+  const s = JSON.parse(strFromU8(unzipSync(r.bytes)['Metadata/project_settings.config']));
+  const { readFileSync } = await import('node:fs');
+  const base = JSON.parse(readFileSync(new URL('../app/engine/base/x1c-0.4-pla.json', import.meta.url), 'utf8'));
+  assert.deepEqual(s.filament_colour, r.palette);
+  assert.equal(s.flush_volumes_matrix.length, 25);
+  assert.deepEqual(s.filament_self_index, ['1', '1', '2', '2', '3', '3', '4', '4', '5', '5']);
+  for (const [k, v] of Object.entries(base)) {
+    if (!Array.isArray(v) || /^(flush_volumes_matrix|wipe_tower_[xy])$/.test(k) || ![3, 6, 12].includes(v.length)) continue;
+    const block = v.length / 3;
+    assert.equal(s[k].length, block * 5, k);
+    // An added filament copies the third filament's settings.
+    if (!/^(filament_colour|filament_multi_colour|filament_self_index|default_filament_colour)$/.test(k)) assert.deepEqual(s[k].slice(4 * block), v.slice(2 * block), k);
+  }
+});
+
+test('a plate whose parts differ in colour keeps room for the prime tower, and more than 16 colours is a problem', async () => {
+  const { COLOUR_PARTS } = await import('../app/engine/colours.mjs');
+  const plain3 = await build({});
+  assert.deepEqual(plain3.plates.filter(p => p.multiColour).map(p => p.title), ['Number strips - 2 colour']);
+  const mixed = await build({ colours: { parts: { capF: '#FF8800' } } });
+  assert(mixed.ok, JSON.stringify(mixed.problems));
+  const caps = mixed.plates.find(p => p.entries.some(e => /Loop End Cap F/.test(e.item.name)));
+  assert(caps && caps.multiColour, 'the plate with cap F is not marked as more than one colour');
+  const parts = Object.fromEntries(COLOUR_PARTS.map((p, i) => [p.key, '#' + (0x100000 + i * 0x0A0B0C).toString(16).toUpperCase().slice(-6)]));
+  const many = await build({ colours: { parts }, accessories: Object.fromEntries(ACCESSORIES.map(a => [a.key, 1])) });
+  assert(!many.ok);
+  assert.match(many.problems[0].message, /Bambu Studio takes up to 16/);
+});

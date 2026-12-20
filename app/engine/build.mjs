@@ -8,6 +8,7 @@ import { writeProject, loadBaseSettings } from './bambu.mjs';
 import { readAsset, parseStl, transformMesh, meshVolume } from './mesh.mjs';
 import { ACCESSORIES, normaliseAccessories } from './accessories.mjs';
 import { caseFeatures, HINGES, LOCKS } from './case.mjs';
+import { normaliseColours, partColour, MAX_COLOURS } from './colours.mjs';
 
 export const DEFAULT_CONFIG = Object.freeze({
   params: {},
@@ -35,9 +36,8 @@ export const TURNS = [0, 90, 180, 270];
 export function normaliseConfig(c = {}) {
   const d = DEFAULT_CONFIG, int = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
   const turnOf = (v, def) => TURNS.includes(Number(v)) ? Number(v) : def;
-  const colour = (v, def) => /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? String(v).toUpperCase() : def;
   const m = { ...d.modules, ...(c.modules || {}) }, s = { ...d.strips, ...(c.strips || {}) }, k = { ...d.case, ...(c.case || {}) };
-  const ft = { ...d.fitTest, ...(c.fitTest || {}) }, col = { ...d.colours, ...(c.colours || {}) };
+  const ft = { ...d.fitTest, ...(c.fitTest || {}) };
   return {
     params: clampParams(c.params || {}),
     // Each part group has its own Print tick box; the count or size is kept while it is off.
@@ -56,7 +56,7 @@ export function normaliseConfig(c = {}) {
     case: { enabled: typeof c.case?.enabled === 'boolean' ? c.case.enabled : Number(k.lanes) !== 0,
       lanes: [2, 3, 4, 6].includes(Number(k.lanes)) ? Number(k.lanes) : d.case.lanes, hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest },
     accessories: normaliseAccessories(c.accessories),
-    colours: { body: colour(col.body, d.colours.body), strip: colour(col.strip, d.colours.strip), numbers: colour(col.numbers, d.colours.numbers) },
+    colours: normaliseColours(c.colours || d.colours),
     printer: PRINTERS[c.printer] ? c.printer : d.printer,
   };
 }
@@ -147,8 +147,8 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   const orient = (mesh, R) => transformMesh(mesh, R);
   const groups = [];
   if (gaps) {
-    const items = [{ name: 'Fit test block', extruder: C.body, settings: {}, parts: [{ name: 'Block', extruder: C.body, mesh: orient(parts.fitBlock, ORIENT.portDown) }] }];
-    for (const s of parts.fitStrips) items.push({ name: 'Fit test strip ' + s.gap.toFixed(2), extruder: C.body, settings: STRIP_SETTINGS, parts: [{ name: 'Strip', extruder: C.body, mesh: orient(s, ORIENT.faceDown) }] });
+    const items = [{ name: 'Fit test block', extruder: C.body, settings: {}, parts: [{ name: 'Block', colourKey: 'fitBlock', mesh: orient(parts.fitBlock, ORIENT.portDown) }] }];
+    for (const s of parts.fitStrips) items.push({ name: 'Fit test strip ' + s.gap.toFixed(2), extruder: C.body, settings: STRIP_SETTINGS, parts: [{ name: 'Strip', colourKey: 'fitStrip', mesh: orient(s, ORIENT.faceDown) }] });
     groups.push({ title: 'Strip fit test - print first', items });
   }
   if (moduleCount(cfg)) {
@@ -156,27 +156,28 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
     const mesh = up ? orient(parts.moduleSupported, ORIENT.backDown) : orient(parts.module, ORIENT.portDown);
     groups.push({
       title: up ? 'Modules - port side up, snap-off supports' : 'Modules - port side down',
-      items: Array.from({ length: moduleCount(cfg) }, (_, i) => ({ name: 'Module ' + (i + 1), extruder: C.body, settings: {}, parts: [{ name: 'Module', extruder: C.body, mesh }] })),
+      items: Array.from({ length: moduleCount(cfg) }, (_, i) => ({ name: 'Module ' + (i + 1), extruder: C.body, settings: {}, parts: [{ name: 'Module', colourKey: 'module', mesh }] })),
     });
   }
   if (plan.length) {
     const two = cfg.strips.style === 'twoColour';
     const items = plan.map(s => {
-      const p = parts['strip:' + s.key], ps = [{ name: 'Strip', extruder: C.strip, mesh: orient(p.body, ORIENT.faceDown) }];
-      if (p.numbers && two) ps.push({ name: 'Numbers', extruder: C.numbers, mesh: orient(p.numbers, ORIENT.faceDown) });
+      const p = parts['strip:' + s.key], ps = [{ name: 'Strip', colourKey: s.labels ? 'strip' : 'blank', mesh: orient(p.body, ORIENT.faceDown) }];
+      if (p.numbers && two) ps.push({ name: 'Numbers', colourKey: 'numbers', mesh: orient(p.numbers, ORIENT.faceDown) });
       return { name: s.name, extruder: C.strip, settings: STRIP_SETTINGS, parts: ps };
     });
-    groups.push({ title: two ? 'Number strips - 2 colour' : 'Number strips - 1 colour', multiColour: two && plan.some(s => s.labels), items });
+    groups.push({ title: two ? 'Number strips - 2 colour' : 'Number strips - 1 colour', items });
   }
   // Loop end caps go with the other end caps and attachments.
   const extras = [];
   {
     const items = extras;
-    for (let i = 0; i < cfg.caps.f; i++) items.push({ name: 'Loop End Cap F' + (cfg.caps.f > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', extruder: C.body, mesh: orient(parts.capF, ORIENT.backDown) }] });
-    for (let i = 0; i < cfg.caps.m; i++) items.push({ name: 'Loop End Cap M' + (cfg.caps.m > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', extruder: C.body, mesh: orient(parts.capM, ORIENT.backDown) }] });
+    for (let i = 0; i < cfg.caps.f; i++) items.push({ name: 'Loop End Cap F' + (cfg.caps.f > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', colourKey: 'capF', mesh: orient(parts.capF, ORIENT.backDown) }] });
+    for (let i = 0; i < cfg.caps.m; i++) items.push({ name: 'Loop End Cap M' + (cfg.caps.m > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', colourKey: 'capM', mesh: orient(parts.capM, ORIENT.backDown) }] });
   }
   const k = cfg.case;
-  const caseItem = async (file, name) => ({ name, extruder: C.body, settings: /lane-(base|lid)/.test(file) ? CASE_SETTINGS : {}, parts: [{ name: name.replace(/^Case /, ''), extruder: C.body, mesh: /lane-(base|lid)$/.test(file) ? await caseBody(wasm, file, k) : await casePart(file) }] });
+  const caseKey = file => /lane-base$/.test(file) ? 'caseBase' : /lane-lid$/.test(file) ? 'caseLid' : /^hinge-test/.test(file) ? 'hingeTest' : file === 'clasp' ? 'clasp' : 'divider';
+  const caseItem = async (file, name) => ({ name, extruder: C.body, settings: /lane-(base|lid)/.test(file) ? CASE_SETTINGS : {}, parts: [{ name: name.replace(/^Case /, ''), colourKey: caseKey(file), mesh: /lane-(base|lid)$/.test(file) ? await caseBody(wasm, file, k) : await casePart(file) }] });
   const lanes = caseLanes(cfg);
   if (lanes) {
     const [b, l] = CASE_FILES[lanes];
@@ -194,10 +195,21 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
     const n = cfg.accessories[a.key];
     if (!n) continue;
     const mesh = await filePart('accessories', a.file);
-    for (let i = 0; i < n; i++) extras.push({ name: a.name + (n > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: a.name, extruder: C.body, mesh }] });
+    for (let i = 0; i < n; i++) extras.push({ name: a.name + (n > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: a.name, colourKey: a.key, mesh }] });
   }
   if (extras.length) groups.push({ title: 'Attachments', items: extras, sort: true });
   if (!groups.length) return { ...result, ok: false, problems: [{ key: null, message: 'Choose at least one part to print.' }] };
+
+  // One filament for each different colour. The three colours the app always had keep slots 1 to 3, so a project
+  // with only those is laid out as before; any other colour gets the next slot. A plate with more than one colour
+  // keeps room for the prime tower.
+  const palette = [cfg.colours.body, cfg.colours.strip, cfg.colours.numbers];
+  const slot = key => { const v = partColour(cfg.colours, key); if (!palette.includes(v)) palette.push(v); return palette.indexOf(v) + 1; };
+  for (const g of groups) {
+    for (const it of g.items) { for (const q of it.parts) q.extruder = slot(q.colourKey); it.extruder = it.parts[0].extruder; }
+    g.multiColour = new Set(g.items.flatMap(it => it.parts.map(q => q.extruder))).size > 1;
+  }
+  if (palette.length > MAX_COLOURS) return { ...result, ok: false, problems: [{ key: null, message: 'This uses ' + palette.length + ' colours; Bambu Studio takes up to ' + MAX_COLOURS + '. Give some parts the same colour.' }] };
 
   const printer = PRINTERS[cfg.printer];
   const plates = layoutPlates(groups, printer);
@@ -205,11 +217,10 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   if (issues.length) return { ...result, ok: false, problems: issues.map(message => ({ key: null, message })) };
 
   onProgress('Writing the 3MF');
-  const colours = [cfg.colours.body, cfg.colours.strip, cfg.colours.numbers];
-  const bytes = writeProject({ plates, colours, base, bed: printer.bed, title: 'Cable Buddy', description: 'Made with Cable Buddy Builder.' });
+  const bytes = writeProject({ plates, colours: palette, base, bed: printer.bed, title: 'Cable Buddy', description: 'Made with Cable Buddy Builder.' });
   const summary = plates.map((p, i) => ({ plate: i + 1, title: p.title, parts: p.entries.map(e => e.item.name) }));
   const volume = plates.reduce((a, p) => a + p.entries.reduce((b, e) => b + e.item.parts.reduce((c, q) => c + meshVolume(q.mesh), 0), 0), 0);
-  return { ...result, plates, bytes, summary, solidVolume: volume };
+  return { ...result, plates, bytes, summary, solidVolume: volume, palette };
 }
 
 // The meshes one Assembled view shows, in their own frames (not laid out on plates). It ignores the Print
@@ -237,7 +248,7 @@ export async function buildView(input, view) {
     for (const s of plan) if (!(s.key in strips)) strips[s.key] = { labels: s.labels, turn: s.turn || 0 };
     const parts = await buildParts(wasm, font, cfg.params, { strips, stripFlip: cfg.strips.flip });
     const two = cfg.strips.style === 'twoColour';
-    return { ok: true, strips: plan.map(s => ({ name: s.name, body: parts['strip:' + s.key].body, numbers: two ? parts['strip:' + s.key].numbers : null })) };
+    return { ok: true, strips: plan.map(s => ({ name: s.name, blank: !s.labels, body: parts['strip:' + s.key].body, numbers: two ? parts['strip:' + s.key].numbers : null })) };
   }
   return { ok: false, problems: [{ key: null, message: 'There is no view called ' + view + '.' }] };
 }

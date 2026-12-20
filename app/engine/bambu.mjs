@@ -45,16 +45,29 @@ let uuidSeq = 0;
 const uuid = () => '00000000-0000-4000-8000-' + String(++uuidSeq).padStart(12, '0');
 
 // plates: [{ title, multiColour, tower: [x, y], entries: [{ x, y, item: { name, settings, extruder, parts: [{ name, extruder, mesh }] } }] }]
-// colours: three '#RRGGBB' strings (1 module and caps, 2 strips, 3 numbers). base: project settings object.
+// colours: one '#RRGGBB' string for each filament, at least three (1 module and caps, 2 strips, 3 numbers, then any
+// other colour the parts use). base: project settings object, with three identical filaments.
 export function writeProject({ plates, colours, base, bed = [256, 256], title = 'Cable Buddy', description = '' }) {
   uuidSeq = 0;
   const ps = JSON.parse(JSON.stringify(base));
   if (!Array.isArray(ps.filament_colour) || ps.filament_colour.length !== 3) throw new Error('The base settings must have three filaments.');
+  const n = colours.length;
+  if (n < 3) throw new Error('A project needs at least three filament colours.');
+  // Every per-filament setting holds one block of values for each of the three filaments (1, 2 or 4 values each).
+  // More colours repeat the third filament's block, as Bambu Studio does when a filament of the same kind is added
+  // (filament_nozzle_map is 1 0 0: the added ones read 0, like the second and third).
+  if (n > 3) for (const [k, v] of Object.entries(ps)) {
+    if (!Array.isArray(v) || /^(flush_volumes_matrix|wipe_tower_[xy])$/.test(k) || v.length % 3) continue;
+    const block = v.length / 3;
+    if (![1, 2, 4].includes(block)) continue;
+    // filament_self_index numbers the filaments (1 1 2 2 3 3); every other setting is the same for each.
+    ps[k] = Array.from({ length: n }, (_, i) => k === 'filament_self_index' ? Array(block).fill(String(i + 1)) : i < 3 ? v.slice(i * block, (i + 1) * block) : v.slice(2 * block)).flat();
+  }
   ps.filament_colour = colours.slice();
   if ('filament_multi_colour' in ps) ps.filament_multi_colour = colours.slice();
-  ps.default_filament_colour = ['', '', ''];
+  ps.default_filament_colour = Array(n).fill('');
   const flush = [];
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) flush.push(String(i === j ? 0 : flushVolume(colours[i], colours[j])));
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) flush.push(String(i === j ? 0 : flushVolume(colours[i], colours[j])));
   ps.flush_volumes_matrix = flush;
   ps.wipe_tower_x = plates.map(p => num(p.tower[0]));
   ps.wipe_tower_y = plates.map(p => num(p.tower[1]));

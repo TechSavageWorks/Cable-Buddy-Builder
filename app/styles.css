@@ -97,6 +97,15 @@ input[type="color"] { width: 54px; height: 30px; padding: 2px; border: 1px solid
 .param.changed .reset { visibility: visible; }
 .reset:hover { background: var(--accent-soft); }
 input[type="range"] { width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
+.colour-row .param-head input[type="color"] { width: 54px; text-align: initial; }
+.colour-row .follows { color: var(--muted); font-size: 11.5px; }
+.colour-parts { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+.colour-parts > summary { cursor: pointer; font-weight: 600; padding: 4px 0; display: flex; align-items: center; gap: 8px; }
+.colour-parts > summary { list-style: none; }
+.colour-parts > summary::-webkit-details-marker { display: none; }
+.colour-parts > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.colour-parts[open] > summary::after { transform: rotate(45deg); }
+.colour-parts h3 { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .param .default { color: var(--muted); font-size: 11.5px; }
 .actions-card { display: flex; justify-content: flex-end; }
 .acc-group { margin: 8px 0 2px; font-size: 12px; font-weight: 650; color: var(--muted); }

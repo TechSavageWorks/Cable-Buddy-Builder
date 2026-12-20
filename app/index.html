@@ -126,6 +126,24 @@
           <label for="dividers">Lane dividers</label>
           <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="dividers" type="number" min="0" max="12" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
         </div>
+        <label class="check"><input type="checkbox" id="holdDown"> Hold the parts down <button type="button" class="tip" data-tip="Ribs inside the lid come down to just above the modules and attachments in the lanes, and pads to just above the spare strips, so nothing can jump out of its place when the case is carried. Lane dividers get notches to clear the ribs.">?</button></label>
+        <div class="row">
+          <label for="caseText">Lid text <button type="button" class="tip" data-tip="The words on top of the lid, on one line. CABLE BUDDY at size 12 is the original lettering.">?</button></label>
+          <input id="caseText" type="text" maxlength="40" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="row stack">
+          <span class="label">Lid text style <button type="button" class="tip" data-tip="Engraved cuts the text into the top. 2 color fills it with its own color (the Numbers color unless you give Lid text its own under Colors; needs an AMS or a filament swap). None leaves the top plain.">?</button></span>
+          <div class="segmented" id="caseTextStyle" role="radiogroup" aria-label="Lid text style">
+            <button type="button" role="radio" data-value="engraved">Engraved</button>
+            <button type="button" role="radio" data-value="twoColor">2 color</button>
+            <button type="button" role="radio" data-value="none">None</button>
+          </div>
+        </div>
+        <div class="row">
+          <label for="caseTextSize">Lid text size <button type="button" class="tip" data-tip="Height of a capital letter, in millimeters. Long text shrinks to fit the lid.">?</button></label>
+          <div class="stepper"><button type="button" data-step="-1" aria-label="Smaller">-</button><input id="caseTextSize" type="number" min="5" max="30" step="0.5"><button type="button" data-step="1" aria-label="Bigger">+</button></div>
+        </div>
+        <p class="hint" id="slotNote"></p>
         <label class="check"><input type="checkbox" id="hingeTest"> Hinge test <button type="button" class="tip" data-tip="A small piece of the case hinge, to check it opens and closes before printing the full case.">?</button></label>
       </div>
 

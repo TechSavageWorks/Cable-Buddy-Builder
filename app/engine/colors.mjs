@@ -21,6 +21,7 @@ export const COLOR_PARTS = [
   { key: 'numbers', group: 'numbers', name: 'Numbers' },
   { key: 'caseBase', group: 'case', name: 'Case base' },
   { key: 'caseLid', group: 'case', name: 'Case lid' },
+  { key: 'caseText', group: 'numbers', name: 'Lid text (2 color)' },
   { key: 'clasp', group: 'case', name: 'Clasps' },
   { key: 'divider', group: 'case', name: 'Lane dividers' },
   { key: 'hingeTest', group: 'case', name: 'Hinge test' },

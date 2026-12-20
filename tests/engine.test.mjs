@@ -585,3 +585,110 @@ test('strip style Blank prints both strips of every module with no numbers, plus
   assert(strips.entries.every(e => e.item.parts.length === 1 && e.item.parts[0].colorKey === 'blank'));
   assert(!strips.multiColor);
 });
+
+test('the spare strip slots in the case base fit the thickest strip the settings make', async () => {
+  const { buildView, normalizeConfig } = await import('../app/engine/build.mjs');
+  const { stripSlots, CASE_LAYOUT, STORE } = await import('../app/engine/case.mjs');
+  const { buildParts } = await import('../app/engine/geometry.mjs');
+  const { loadFont } = await import('../app/engine/text.mjs');
+  const wasm = await loadManifold(), font = await loadFont();
+  // The strip as built: its depth (face to key bump tip) is what derive reports.
+  for (const p of [{}, { KeyCount: 0 }, { KeyCount: 2 }, { KeyCount: 3, KeyBump: 1.2, KeyDepth: 1.4 }]) {
+    const params = clampParams(p), d = derive(params);
+    const s = (await buildParts(wasm, font, params, { strips: { b: null } }))['strip:b'].body;
+    const b = bounds([s]);
+    assert(Math.abs(b.hi[1] - b.lo[1] - d.StripMaxThick) < 0.02, JSON.stringify(p) + ': strip ' + (b.hi[1] - b.lo[1]) + ' vs ' + d.StripMaxThick);
+  }
+  // Without a center key the strip is 2.4 mm (strip and bump) and the original 2.9 mm slots stay.
+  assert.deepEqual(stripSlots(derive(clampParams({ KeyCount: 0 })).StripMaxThick), { count: 4, width: 2.9, rib: 1.2, original: true });
+  // With the default key (1.4 + 1.0 + 0.7 = 3.1 mm) three 3.6 mm slots take the band.
+  const plan = stripSlots(derive(clampParams({})).StripMaxThick);
+  assert.equal(plan.count, 3);
+  assert(Math.abs(plan.width - 3.6) < 1e-9 && plan.rib >= 1.2);
+  const { man } = await viewTools();
+  for (const lanes of [2, 3, 4, 6]) {
+    const r = await buildView({ case: { lanes } }, 'case');
+    assert(isClosed(r.base), lanes + ': base mesh is closed');
+    // Across the band at mid height, the gaps are the new slots.
+    const L = CASE_LAYOUT[lanes], cut = man(r.base).slice(7).toPolygons(), holes = [];
+    for (const poly of cut) {
+      const ys = poly.map(q => q[1]), xs = poly.map(q => q[0]);
+      if (Math.min(...ys) > L.band - 0.1 && Math.max(...ys) < L.band + STORE.band + 0.1 && Math.max(...xs) - Math.min(...xs) > 200) holes.push(Math.max(...ys) - Math.min(...ys));
+    }
+    assert.equal(holes.length, 3, lanes + ': ' + holes);
+    for (const w of holes) assert(Math.abs(w - 3.6) < 0.01, lanes + ': slot ' + w);
+  }
+  // The original case comes back unchanged without keys.
+  const r0 = await buildView({ params: { KeyCount: 0 }, case: { lanes: 3 } }, 'case');
+  assert.equal(meshVolume(r0.base).toFixed(3), meshVolume(plain(parseStl(await readAsset('../../parts/case/3-lane-base.stl')))).toFixed(3));
+  assert.equal(normalizeConfig({}).case.holdDown, true);
+});
+
+test('the closed lid holds modules, attachments, strips and dividers down to 0.5 mm, and swings clear of them', async () => {
+  const { buildView } = await import('../app/engine/build.mjs');
+  const { lidMatrix } = await import('../app/engine/assembly.mjs');
+  const { CASE_LAYOUT, stripSlots, STORE } = await import('../app/engine/case.mjs');
+  const { man, place } = await viewTools();
+  const wasm = await loadManifold(), { Manifold } = wasm;
+  const lift = (lid, things) => { let up = 0; while (up < 15 && lid.intersect(things.translate([0, 0, up])).volume() < 0.01) up += 0.05; return up; };
+  const rawDivider = man(plain(parseStl(await readAsset('../../parts/case/lane-divider.stl'))));
+  for (const lanes of [2, 3, 4, 6]) {
+    const L = CASE_LAYOUT[lanes];
+    const plan = stripSlots(derive(clampParams({})).StripMaxThick);
+    // Stand-ins: a module's 31 by 17 mm section the length of two modules in every lane; spare strips with a key.
+    const mods = Manifold.union(L.lanes.map(([a, b]) => Manifold.cube([231, 31, 17]).translate([-115.5, (a + b) / 2 - 15.5, STORE.floor])));
+    const strips = Manifold.union(Array.from({ length: plan.count }, (_, j) => { const a = L.band + j * (plan.width + plan.rib); return Manifold.union([Manifold.cube([104.6, 1.4, 14.9]).translate([-110, a + 0.05, 2]), Manifold.cube([5, 1.7, 8]).translate([-60, a + 1.45, 5])]); }));
+    for (const holdDown of [true, false]) {
+      const r = await buildView({ case: { lanes, holdDown } }, 'case');
+      assert(isClosed(r.lid), lanes + ': lid mesh is closed');
+      const base = man(r.base), lid = man(r.lid), bb = bounds([r.base]), lb = bounds([r.lid]);
+      assert(base.intersect(mods).volume() < 0.01 && base.intersect(strips).volume() < 0.01, lanes + ': the stand-ins fit the base');
+      const shut = place(lid, lidMatrix(bb, lb, 0));
+      const m = lift(shut, mods), s = lift(shut, strips);
+      if (holdDown) {
+        assert(m > 0.45 && m < 0.65, lanes + ': modules lift ' + m);
+        assert(s > 0.45 && s < 0.65, lanes + ': strips lift ' + s);
+        for (const open of [5, 15, 30, 60, 90, 120, 150, 180]) assert(place(lid, lidMatrix(bb, lb, open)).intersect(mods.add(strips)).volume() < 0.01, lanes + ': lid swing ' + open);
+      } else assert(m > 10, lanes + ': without the hold-down the modules lift ' + m);   // negative control: the original case
+      // A divider stood in a lane: the notched one clears the ribs, the original would not.
+      const [a, b] = L.lanes[0], stand = dv => dv.transform([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1]).translate([30, (a + b) / 2, STORE.floor + 15.07]);
+      assert(shut.intersect(stand(man(r.divider))).volume() < 0.01 && base.intersect(stand(man(r.divider))).volume() < 0.01, lanes + ': divider');
+      if (holdDown) assert(shut.intersect(stand(rawDivider)).volume() > 5, lanes + ': negative control, the old divider meets the ribs');
+    }
+  }
+});
+
+test('the lid text: the original lettering by default, any text engraved, in 2 colors or none', async () => {
+  const { build, buildView, normalizeConfig } = await import('../app/engine/build.mjs');
+  const vol = meshVolume;
+  const orig = await buildView({ case: { lanes: 3, holdDown: false } }, 'case');
+  const raw = plain(parseStl(await readAsset('../../parts/case/3-lane-lid.stl')));
+  assert.equal(vol(orig.lid).toFixed(3), vol(raw).toFixed(3));
+  assert.equal(orig.lidInlay, null);
+  // 2 color with the original text fills exactly its engraving.
+  const two = await buildView({ case: { lanes: 3, holdDown: false, textStyle: 'twoColor' } }, 'case');
+  assert(vol(two.lidInlay) > 300 && vol(two.lidInlay) < 400, 'inlay ' + vol(two.lidInlay));
+  const none = await buildView({ case: { lanes: 3, holdDown: false, textStyle: 'none' } }, 'case');
+  assert(Math.abs(vol(none.lid) - vol(raw) - vol(two.lidInlay)) < 1, 'plain top fills the engraving');
+  // Any other text: engraved into the top, its inlay inside the top 0.6 mm; the inlay fills the cut exactly.
+  for (const lanes of [2, 3, 4, 6]) {
+    const e = await buildView({ case: { lanes, holdDown: false, text: 'Rack 7 spares', textSize: 14 } }, 'case');
+    const t = await buildView({ case: { lanes, holdDown: false, text: 'Rack 7 spares', textSize: 14, textStyle: 'twoColor' } }, 'case');
+    const p = await buildView({ case: { lanes, holdDown: false, textStyle: 'none' } }, 'case');
+    assert(isClosed(e.lid) && isClosed(t.lidInlay), lanes + ': closed meshes');
+    const b = bounds([t.lidInlay]);
+    assert(b.lo[2] > -0.01 && b.hi[2] < 0.61, lanes + ': inlay depth ' + b.lo[2] + '..' + b.hi[2]);
+    assert(Math.abs(vol(e.lid) + vol(t.lidInlay) - vol(p.lid)) < 1, lanes + ': inlay fills the engraving');
+    // Read from outside the shut case the first letter is on the left: the text is mirrored in y only.
+    assert(b.hi[0] - b.lo[0] > 60 && b.hi[0] - b.lo[0] < 216, lanes + ': width ' + (b.hi[0] - b.lo[0]));
+  }
+  assert.equal(normalizeConfig({ case: { text: '  Spare\nparts\t ' } }).case.text, 'Spare parts');
+  assert.equal(normalizeConfig({ case: { text: 'x'.repeat(60), textSize: 99, textStyle: 'neon' } }).case.textSize, 30);
+  assert.equal(normalizeConfig({ case: { textStyle: 'neon' } }).case.textStyle, 'engraved');
+  // In the project the lid carries its text as a second part in the Numbers color.
+  const r = await build({ case: { lanes: 3, textStyle: 'twoColor', text: 'Spares' }, modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false }, caps: { f: 0, m: 0 } });
+  assert(r.ok, JSON.stringify(r.problems));
+  const lid = r.plates.find(p => p.title === 'Case 3-lane lid');
+  assert.deepEqual(lid.entries[0].item.parts.map(q => [q.name, q.extruder]), [['Lid', 1], ['Lid text', 3]]);
+  assert.equal(lid.multiColor, true);
+});

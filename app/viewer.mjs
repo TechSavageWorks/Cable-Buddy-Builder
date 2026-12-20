@@ -144,12 +144,15 @@ export class Viewer {
     this.plates = null;
   }
 
-  meshObject(mesh, color, { matrix = null } = {}) {
+  // host: a part with an inlay set into its face (the case lid with its text). Every other part is drawn slightly
+  // pushed back, which lets a coplanar part win, but edge-on faces are pushed back far; on the lid that let its text
+  // show through at the foot of each hold-down rib, so the lid is drawn without the push and its text keeps it.
+  meshObject(mesh, color, { matrix = null, host = false } = {}) {
     if (!shaded.has(mesh)) shaded.set(mesh, creasedNormals(mesh.positions, mesh.indices));
     const g = new THREE.BufferGeometry(), { position, normal } = shaded.get(mesh);
     g.setAttribute('position', new THREE.BufferAttribute(position, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide, polygonOffset: !host, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const o = new THREE.Mesh(g, m);
     if (matrix) { o.matrixAutoUpdate = false; o.matrix.copy(matrix); }
     return o;
@@ -163,7 +166,7 @@ export class Viewer {
     for (const it of items) {
       if (!it.mesh) continue;
       const m = it.matrix ? new THREE.Matrix4().set(...it.matrix) : null;
-      this.group.add(this.meshObject(it.mesh, it.color, { matrix: m }));
+      this.group.add(this.meshObject(it.mesh, it.color, { matrix: m, host: !!it.host }));
     }
     // Placed parts keep their own matrix; bring the world matrices up to date so the fit sees where they are.
     this.group.updateMatrixWorld(true);

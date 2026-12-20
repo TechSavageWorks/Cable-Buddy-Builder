@@ -39,6 +39,8 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 - **Number strips:** first number, an optional prefix such as `A`, four numbering orders named for the equipment that uses them (top odd and bottom even as on Cisco, Ubiquiti UniFi, HPE Aruba, Netgear and Juniper switches and vertical-numbered patch panels, top even and bottom odd as on MikroTik CRS326 switches, in order on each module, or the whole top row first as on standard 48-port patch panels), a separate turn for the top and bottom numbers (0, 90, 180 or 270 degrees), Flip strips for modules hung upside down, and a **Style** of 2 color, engraved or **Blank**. Blank prints both strips of every module with no numbers. **Extra blank strips** adds spares, and they print on their own too: untick **Print module strips** and set **Extra blank strips**.
 - **Loop end caps** (in **Attachments**, with the other end caps): F and M caps with a tab and a 16 mm hole for hanging a chain of modules. On cap M the tab also closes the strap opening below the cap's outer wall: the loop does the hanging.
 - **Case:** 2, 3, 4 or 6 lanes, 1 to 5 hinges and 0 to 6 locks spread evenly along the case (one clasp is printed for each lock), lane dividers and a small hinge test. 5 hinges and 3 locks is the original case. Untick **Print the case** to leave it out and keep its settings.
+- **Case storage:** the spare strip slots in the base are made to fit your strips: with center keys there are 3 slots 3.6 mm wide instead of the original four 2.9 mm slots, and each takes two strips end to end. **Hold the parts down** adds ribs inside the lid that come down to 0.5 mm above the modules and attachments in the lanes, and pads over the spare strips, so nothing jumps out of its place when the case is carried; lane dividers get notches to clear the ribs.
+- **Lid text:** your own words on the lid (**Lid text**, one line), **Engraved**, **2 color** (an inlay in its own color, the Numbers color unless you set **Lid text** under **Colors**) or **None**, at any **Lid text size**. CABLE BUDDY at size 12 is the original lettering.
 - **Attachments:** the loop end caps, the original end caps and long end caps, link and extension adapters, the LC fiber adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once.
 
 ### Set the fit
@@ -150,6 +152,12 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 </details>
 
 <details>
+<summary><b>Carrying modules, attachments and spare strips in the case</b></summary>
+
+Every attachment (end caps, long end caps, loop end caps, hangers, SFP short parts and the adapters) has the same 31 by 17 mm section as a module, so it stands in a lane the same way, port side up or down. Stand them in a lane with **Lane dividers** between them or at the ends of a row, so they cannot slide along it; with **Hold the parts down** on, the lid's ribs keep them and the modules from lifting out when the case is shut. Parts of an F and an M kind can also be joined by their connectors into one piece before they go in. Spare strips stand on edge in the slots along the front of the base, two to a slot. The LC fiber adapter is lower than the rest and is not held down.
+</details>
+
+<details>
 <summary><b>Two-color or engraved strips</b></summary>
 
 **2 color** prints white strips with black numbers inlaid, on their own plate with a prime tower. **Engraved** cuts the numbers into single-color strips, which print with the modules and need no filament changes. **Blank** prints the strips plain, with no numbers. Set the colors under **Colors**.
@@ -176,6 +184,8 @@ The app checks this repository's releases when it starts and every few minutes w
 - **Open in Bambu Studio says Bambu Studio was not found:** click **Find Bambu Studio** and pick `bambu-studio.exe` (normally in `C:\Program Files\Bambu Studio`). The project is already in `Documents\Cable Buddy Builder`.
 - **The footer lists a problem and Save 3MF is grayed out:** the named settings cannot work together. Change one of them or click **Reset** beside it.
 - **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm. A strip that bows out in the middle is too long: raise the gap, and keep **Keys per strip** at 1 or more. If a key is hard to slide in, raise **Key gap** by 0.05 mm. If the middle of a strip stops short and has to be pressed in from the front, lower **Key snap height**; if a strip slides up out of its pocket too easily, raise it by 0.1 mm.
+- **Keyed strips do not fit the case's spare strip slots:** print the case again with this version; its slots are made for the strips your settings make. A case printed before 0.1.22 has 2.9 mm slots, too narrow for a strip with a center key.
+- **Modules or attachments rattle or slide out of their lanes when the case is carried:** tick **Hold the parts down** and print the lid (and any lane dividers) again.
 - **Bambu Studio asks about the printer or filaments:** keep the project's settings, or pick your own printer and filaments before slicing.
 - **The app takes a while to open:** it unpacks itself every time it starts and shows a **Starting** picture meanwhile. On a busy PC that can take a minute or more. Wait for it; opening it again does not make it faster.
 - **Windows SmartScreen warns about the download:** check that the publisher is James Paull. The app is signed; SmartScreen may still warn while the app is new.

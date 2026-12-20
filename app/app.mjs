@@ -1,5 +1,6 @@
 // The window: settings panel, live 3D preview, print plates and saving the 3MF.
-import { PARAMS, GROUPS, DEFAULTS, problems as paramProblems } from './engine/params.mjs';
+import { PARAMS, GROUPS, DEFAULTS, problems as paramProblems, derive } from './engine/params.mjs';
+import { stripSlots } from './engine/case.mjs';
 import { DEFAULT_CONFIG, normalizeConfig, stripPlan, moduleCount, caseLanes } from './engine/build.mjs';
 import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
@@ -63,6 +64,7 @@ const plainInputs = {
   hinges: [c => c.case.hinges, (c, v) => { c.case.hinges = v; }],
   locks: [c => c.case.locks, (c, v) => { c.case.locks = v; }],
   dividers: [c => c.case.dividers, (c, v) => { c.case.dividers = v; }],
+  caseTextSize: [c => c.case.textSize, (c, v) => { c.case.textSize = v; }],
 };
 const checks = {
   fitTest: [c => c.fitTest.enabled, (c, v) => { c.fitTest.enabled = v; }],
@@ -71,12 +73,14 @@ const checks = {
   modulesOn: [c => c.modules.enabled, (c, v) => { c.modules.enabled = v; }],
   caseOn: [c => c.case.enabled, (c, v) => { c.case.enabled = v; }],
   hingeTest: [c => c.case.hingeTest, (c, v) => { c.case.hingeTest = v; }],
+  holdDown: [c => c.case.holdDown, (c, v) => { c.case.holdDown = v; }],
 };
 const segments = {
   modOrient: [c => c.modules.orientation, (c, v) => { c.modules.orientation = v; }],
   stripTurn: [c => String(c.strips.turn), (c, v) => { c.strips.turn = Number(v); }],
   stripTurnBottom: [c => String(c.strips.turnBottom), (c, v) => { c.strips.turnBottom = Number(v); }],
   stripStyle: [c => c.strips.style, (c, v) => { c.strips.style = v; }],
+  caseTextStyle: [c => c.case.textStyle, (c, v) => { c.case.textStyle = v; }],
 };
 // Odd and even follow the first number: from 0 the zigzag that starts on top puts the even numbers there.
 const NUMBERING_NAMES = {
@@ -114,6 +118,7 @@ function bindControls() {
     });
   }
   $('prefix').addEventListener('change', () => edit(c => { c.strips.prefix = $('prefix').value; }));
+  $('caseText').addEventListener('change', () => edit(c => { c.case.text = $('caseText').value; }));
   $('lanes').addEventListener('change', () => edit(c => { c.case.lanes = Number($('lanes').value); }));
   $('numbering').addEventListener('change', () => edit(c => { c.strips.numbering = $('numbering').value; }));
   for (const [id, [, set]] of Object.entries(checks)) $(id).addEventListener('change', () => edit(c => set(c, $(id).checked)));
@@ -288,6 +293,7 @@ function tipButton(text) {
 function render() {
   for (const [id, [get]] of Object.entries(plainInputs)) $(id).value = get(config);
   $('prefix').value = config.strips.prefix;
+  $('caseText').value = config.case.text;
   $('lanes').value = String(config.case.lanes);
   $('numbering').value = config.strips.numbering;
   // Each numbering choice shows the first module's numbers from the chosen first number.
@@ -312,7 +318,12 @@ function render() {
   // The Modules count also sets how many strips print, so it stays live when the modules themselves are off.
   for (const el of $('modOrient').querySelectorAll('button')) el.disabled = !config.modules.enabled;
   const caseOn = config.case.enabled;
-  for (const el of [$('lanes'), ...['hinges', 'locks', 'dividers'].flatMap(stepper)]) el.disabled = !caseOn;
+  for (const el of [$('lanes'), $('holdDown'), ...['hinges', 'locks', 'dividers'].flatMap(stepper), ...$('caseTextStyle').querySelectorAll('button')]) el.disabled = !caseOn;
+  const textOn = caseOn && config.case.textStyle !== 'none';
+  for (const el of [$('caseText'), ...stepper('caseTextSize')]) el.disabled = !textOn;
+  const slots = stripSlots(derive(config.params).StripMaxThick);
+  $('slotNote').textContent = !caseOn ? '' : (slots.original ? 'Spare strip slots: 4, as in the original case.'
+    : 'Spare strip slots: ' + slots.count + ', ' + round(slots.width) + ' mm wide to fit the strips with their keys (the original 4 slots are 2.9 mm).') + ' Each slot takes two strips end to end.';
   $('claspNote').textContent = !caseOn ? 'No case. Tick Print the case to print one.'
     : config.case.locks ? config.case.locks + ' clasp' + (config.case.locks > 1 ? 's' : '') + ', one for each lock.' : 'No locks, so no clasps.';
 
@@ -457,7 +468,9 @@ async function assemblyItems(v) {
   if (!r.ok) { showProblems(r.problems); return null; }
   if (v.key === 'case' || v.key === 'hingeTest') {
     const test = v.key === 'hingeTest', bb = boundsOf(r.base);
-    const items = [{ mesh: r.base, color: col(test ? 'hingeTest' : 'caseBase'), matrix: null }, { mesh: r.lid, color: col(test ? 'hingeTest' : 'caseLid'), matrix: lidMatrix(bb, boundsOf(r.lid), a.lid) }];
+    const lm = lidMatrix(bb, boundsOf(r.lid), a.lid);
+    const items = [{ mesh: r.base, color: col(test ? 'hingeTest' : 'caseBase'), matrix: null }, { mesh: r.lid, color: col(test ? 'hingeTest' : 'caseLid'), matrix: lm, host: !!r.lidInlay }];
+    if (r.lidInlay) items.push({ mesh: r.lidInlay, color: col('caseText'), matrix: lm });
     // A clasp on each lock, hinged on the lid; the lane dividers lie in a row in front of the case.
     if (r.clasps) for (const m of claspMatrices(bb, boundsOf(r.lid), r.clasps, a.lid, claspAngle(a))) items.push({ mesh: r.clasp, color: col('clasp'), matrix: m });
     const loose = Array(r.dividers || 0).fill(r.divider);

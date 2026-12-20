@@ -7,7 +7,7 @@ import { layoutPlates, checkPlates, PRINTERS } from './layout.mjs';
 import { writeProject, loadBaseSettings } from './bambu.mjs';
 import { readAsset, parseStl, transformMesh, meshVolume } from './mesh.mjs';
 import { ACCESSORIES, normalizeAccessories } from './accessories.mjs';
-import { caseFeatures, HINGES, LOCKS } from './case.mjs';
+import { caseFeatures, caseBaseSlots, caseLidHoldDown, dividerHoldDown, lidText, HINGES, LOCKS, TEXT_SIZE, TEXT_STYLES, STORE } from './case.mjs';
 import { normalizeColors, partColor, MAX_COLORS } from './colors.mjs';
 
 export const DEFAULT_CONFIG = Object.freeze({
@@ -16,7 +16,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   strips: { enabled: true, start: 1, numbering: 'oddEven', prefix: '', style: 'twoColor', blanks: 0, turn: 0, turnBottom: 0, flip: false },
   caps: { f: 1, m: 1 },
   fitTest: { enabled: true, gaps: null },
-  case: { enabled: true, lanes: 3, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false },
+  case: { enabled: true, lanes: 3, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false, holdDown: true, text: STORE.defaultText, textStyle: 'engraved', textSize: TEXT_SIZE.default },
   accessories: {},
   colors: { body: '#5E43B7', strip: '#FFFFFF', numbers: '#000000' },
   printer: 'bambu256',
@@ -32,6 +32,9 @@ const CASE_FILES = { 2: ['2-lane-base', '2-lane-lid'], 3: ['3-lane-base', '3-lan
 export const NUMBERINGS = ['oddEven', 'evenOdd', 'inOrder', 'rows'];
 // Clockwise turn of each number on the strip, in degrees: `turn` for the top strip of each module, `turnBottom` for the bottom one.
 export const TURNS = [0, 90, 180, 270];
+
+// The lid text: one line of at most 40 characters, no control characters.
+const lidTextOf = v => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : STORE.defaultText;
 
 export function normalizeConfig(c = {}) {
   const d = DEFAULT_CONFIG, int = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
@@ -54,7 +57,9 @@ export function normalizeConfig(c = {}) {
     caps: { f: int(c.caps?.f ?? d.caps.f, 0, 12, 1), m: int(c.caps?.m ?? d.caps.m, 0, 12, 1) },
     fitTest: { enabled: ft.enabled !== false, gaps: Array.isArray(ft.gaps) && ft.gaps.length ? ft.gaps.slice(0, 4).map(Number).filter(g => g >= 0.02 && g <= 0.6) : null },
     case: { enabled: typeof c.case?.enabled === 'boolean' ? c.case.enabled : Number(k.lanes) !== 0,
-      lanes: [2, 3, 4, 6].includes(Number(k.lanes)) ? Number(k.lanes) : d.case.lanes, hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest },
+      lanes: [2, 3, 4, 6].includes(Number(k.lanes)) ? Number(k.lanes) : d.case.lanes, hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest,
+      holdDown: k.holdDown !== false, text: lidTextOf(k.text), textStyle: TEXT_STYLES.includes(k.textStyle) ? k.textStyle : 'engraved',
+      textSize: Number.isFinite(Number(k.textSize)) ? Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, Math.round(Number(k.textSize) * 2) / 2)) : TEXT_SIZE.default },
     accessories: normalizeAccessories(c.accessories),
     colors: normalizeColors(c.colors || c.colours || d.colors), // settings before 0.1.21 saved them as colours
     printer: PRINTERS[c.printer] ? c.printer : d.printer,
@@ -110,15 +115,28 @@ async function filePart(folder, file) {
   return fileCache.get(rel);
 }
 const casePart = file => filePart('case', file);
-// A case base or lid with the chosen number of hinges and locks (cached: each change takes about a second).
+// The case base, lid and divider as built for these settings (cached: each change takes about a second):
+// spare strip slots that fit the strips, the chosen hinges and locks, the lid's hold-down and its top text.
 const featureCache = new Map();
-async function caseBody(wasm, file, k) {
-  const key = file + ':' + k.hinges + ':' + k.locks;
+function cached(key, make) {
   if (!featureCache.has(key)) {
-    if (featureCache.size > 8) featureCache.delete(featureCache.keys().next().value);
-    featureCache.set(key, casePart(file).then(mesh => caseFeatures(wasm, mesh, /lid$/.test(file) ? 'lid' : 'base', { hinges: k.hinges, locks: k.locks })));
+    if (featureCache.size > 12) featureCache.delete(featureCache.keys().next().value);
+    featureCache.set(key, make());
   }
   return featureCache.get(key);
+}
+function caseParts(wasm, font, lanes, k, params) {
+  const d = derive(params), thick = Math.round(d.StripMaxThick * 1000) / 1000, height = Math.round(d.StripHeight * 1000) / 1000;
+  const [b, l] = CASE_FILES[lanes], hl = k.hinges + ':' + k.locks;
+  const base = cached(b + ':' + hl + ':' + thick, async () => caseFeatures(wasm, caseBaseSlots(wasm, await casePart(b), lanes, thick), 'base', { hinges: k.hinges, locks: k.locks }));
+  const lidKey = l + ':' + hl + ':' + (k.holdDown ? height : 'off') + ':' + k.textStyle + ':' + k.textSize + ':' + k.text;
+  const lid = cached(lidKey, async () => {
+    let mesh = caseFeatures(wasm, await casePart(l), 'lid', { hinges: k.hinges, locks: k.locks });
+    if (k.holdDown) mesh = caseLidHoldDown(wasm, mesh, await casePart(b), lanes, height);
+    return lidText(wasm, font, mesh, lanes, { text: k.text, style: k.textStyle, size: k.textSize });
+  });
+  const divider = cached('divider:' + k.holdDown, async () => k.holdDown ? dividerHoldDown(wasm, await casePart('lane-divider')) : casePart('lane-divider'));
+  return Promise.all([base, lid, divider]).then(([base, lid, divider]) => ({ base, lid: lid.body, lidInlay: lid.inlay, divider }));
 }
 
 let shared = null;
@@ -182,21 +200,25 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
     for (let i = 0; i < cfg.caps.m; i++) items.push({ name: 'Loop End Cap M' + (cfg.caps.m > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', colorKey: 'capM', mesh: orient(parts.capM, ORIENT.backDown) }] });
   }
   const k = cfg.case;
-  const caseKey = file => /lane-base$/.test(file) ? 'caseBase' : /lane-lid$/.test(file) ? 'caseLid' : /^hinge-test/.test(file) ? 'hingeTest' : file === 'clasp' ? 'clasp' : 'divider';
-  const caseItem = async (file, name) => ({ name, extruder: C.body, settings: /lane-(base|lid)/.test(file) ? CASE_SETTINGS : {}, parts: [{ name: name.replace(/^Case /, ''), colorKey: caseKey(file), mesh: /lane-(base|lid)$/.test(file) ? await caseBody(wasm, file, k) : await casePart(file) }] });
   const lanes = caseLanes(cfg);
+  const cp = lanes ? await caseParts(wasm, font, lanes, k, cfg.params) : null;
+  const filed = async file => /^hinge-test/.test(file) ? casePart(file) : file === 'clasp' ? casePart(file) : cp.divider;
+  const caseItem = async (file, name, colorKey) => ({ name, extruder: C.body, settings: {}, parts: [{ name: name.replace(/^Case /, ''), colorKey, mesh: await filed(file) }] });
   if (lanes) {
-    const [b, l] = CASE_FILES[lanes];
-    if (lanes === 2) groups.push({ title: 'Case 2-lane - base and lid', items: [await caseItem(b, 'Case 2-Lane Base'), await caseItem(l, 'Case 2-Lane Lid')] });
+    const baseItem = { name: 'Case ' + lanes + '-Lane Base', extruder: C.body, settings: CASE_SETTINGS, parts: [{ name: 'Base', colorKey: 'caseBase', mesh: cp.base }] };
+    const lidParts = [{ name: 'Lid', colorKey: 'caseLid', mesh: cp.lid }];
+    if (cp.lidInlay) lidParts.push({ name: 'Lid text', colorKey: 'caseText', mesh: cp.lidInlay });
+    const lidItem = { name: 'Case ' + lanes + '-Lane Lid', extruder: C.body, settings: CASE_SETTINGS, parts: lidParts };
+    if (lanes === 2) groups.push({ title: 'Case 2-lane - base and lid', items: [baseItem, lidItem] });
     else {
-      groups.push({ title: 'Case ' + lanes + '-lane base', items: [await caseItem(b, 'Case ' + lanes + '-Lane Base')] });
-      groups.push({ title: 'Case ' + lanes + '-lane lid', items: [await caseItem(l, 'Case ' + lanes + '-Lane Lid')] });
+      groups.push({ title: 'Case ' + lanes + '-lane base', items: [baseItem] });
+      groups.push({ title: 'Case ' + lanes + '-lane lid', items: [lidItem] });
     }
   }
   const clasps = lanes ? k.locks : 0;   // one clasp for each lock, and dividers, only with a case
-  if (clasps) { const it = await caseItem('clasp', 'Case Clasp'); groups.push({ title: 'Case clasps', items: Array.from({ length: clasps }, (_, i) => ({ ...it, name: 'Clasp ' + (i + 1) })) }); }
-  if (lanes && k.dividers) { const it = await caseItem('lane-divider', 'Case Lane Divider'); groups.push({ title: 'Case lane dividers', items: Array.from({ length: k.dividers }, (_, i) => ({ ...it, name: 'Lane Divider ' + (i + 1) })) }); }
-  if (k.hingeTest) groups.push({ title: 'Case hinge test', items: [await caseItem('hinge-test-base', 'Hinge Test Base'), await caseItem('hinge-test-lid', 'Hinge Test Lid')] });
+  if (clasps) { const it = await caseItem('clasp', 'Case Clasp', 'clasp'); groups.push({ title: 'Case clasps', items: Array.from({ length: clasps }, (_, i) => ({ ...it, name: 'Clasp ' + (i + 1) })) }); }
+  if (lanes && k.dividers) { const it = await caseItem('lane-divider', 'Case Lane Divider', 'divider'); groups.push({ title: 'Case lane dividers', items: Array.from({ length: k.dividers }, (_, i) => ({ ...it, name: 'Lane Divider ' + (i + 1) })) }); }
+  if (k.hingeTest) groups.push({ title: 'Case hinge test', items: [await caseItem('hinge-test-base', 'Hinge Test Base', 'hingeTest'), await caseItem('hinge-test-lid', 'Hinge Test Lid', 'hingeTest')] });
   for (const a of ACCESSORIES) {
     const n = cfg.accessories[a.key];
     if (!n) continue;
@@ -241,8 +263,8 @@ export async function buildView(input, view) {
   const { wasm, font } = await engine();
   const k = cfg.case;
   if (view === 'case') {
-    const [b, l] = CASE_FILES[k.lanes];
-    return { ok: true, base: await caseBody(wasm, b, k), lid: await caseBody(wasm, l, k), clasp: await casePart('clasp'), divider: await casePart('lane-divider'), clasps: k.locks, dividers: k.dividers };
+    const cp = await caseParts(wasm, font, k.lanes, k, cfg.params);
+    return { ok: true, base: cp.base, lid: cp.lid, lidInlay: cp.lidInlay, clasp: await casePart('clasp'), divider: cp.divider, clasps: k.locks, dividers: k.dividers };
   }
   if (view === 'hingeTest') return { ok: true, base: await casePart('hinge-test-base'), lid: await casePart('hinge-test-lid') };
   if (view === 'fitTest') {

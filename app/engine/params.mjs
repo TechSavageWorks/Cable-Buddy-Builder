@@ -101,6 +101,12 @@ export function derive(p) {
   d.StripBackLength = p.PocketLength - 2 * d.EndRun;
   d.StripFrontLength = d.StripBackLength - 2 * p.StripThick * p.DovetailSlope;
   d.StripHeight = 17.0 - p.PocketFloor - p.StripTopGap;
+  // The strip at its thickest, for the case's spare strip slots: the center key with its snap bump on it, other
+  // keys, or the snap bump on the strip back (only without a center key).
+  const keys = Math.round(p.KeyCount), center = keys === 1 || keys === 3;
+  const keyOut = keys > 0 ? p.KeyDepth + (center ? Math.max(0, p.KeyBump) : 0) : 0;
+  const bumpOut = !center && d.BumpHeight > 0 ? d.BumpHeight : 0;
+  d.StripMaxThick = p.StripThick + Math.max(keyOut, bumpOut);
   return d;
 }
 

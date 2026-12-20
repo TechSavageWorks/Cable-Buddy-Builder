@@ -125,7 +125,8 @@ function stripKey(T, d, xc, yb, zc, bump) {
   const kb = zc - d.KeyLength / 2, kt = zc + d.KeyLength / 2;
   let key = T.prismXY([[xc - hw(-0.05), yb + 0.05], [xc + hw(-0.05), yb + 0.05], [xc + hw(kd), yb - kd], [xc - hw(kd), yb - kd]], kb, kt - kb);
   if (bump) {
-    const bh = d.DetentDepth + d.KeyGap - d.BumpClear, yk = yb - kd;
+    // The key holds the strip within about 0.26 mm of the wall, so this bump must ride over the channel back inside that play.
+    const bh = d.KeyBump, yk = yb - kd;
     if (bh > 0) key = T.k(key.add(T.prismYZ([[yk + 0.05, zc - (bh + 0.05)], [yk + 0.05, zc + bh + 0.05], [yk - bh, zc]], xc - d.BumpLength / 2, d.BumpLength)));
   }
   const x0 = xc - 10, ends = T.union([
@@ -262,7 +263,7 @@ function fitBlock(T, d) {
     const pts = [[cx - PB_BACK, YS - depth], [cx + PB_BACK, YS - depth], [cx + PB_OUT, YS + F.OVERSHOOT], [cx - PB_OUT, YS + F.OVERSHOOT]];
     cuts.push(T.prismXY(pts.map(([x, y]) => [s * x, s * y]), floor, F.POCKET_CUT));
     cuts.push(T.box(s * cx - d.PushSlotLength / 2, s * (YS - 0.5) - d.PushSlotWidth / 2, -0.5, d.PushSlotLength, d.PushSlotWidth, floor + 0.6));
-    if (keyOffsets(d).length) cuts.push(keyChannel(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor + F.POCKET_CUT, false));
+    if (keyOffsets(d).length) cuts.push(keyChannel(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor + F.POCKET_CUT, true));
   }
   const leg = depth + F.OVERSHOOT - d.PocketLipFlat, half = PB_BACK - depth * slope;
   for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) {
@@ -277,8 +278,8 @@ async function fitStrip(T, d, gap, font) {
   const h = PB_S - gap * K, hf = h - d.StripThick * slope, floor = d.PocketFloor, sh = d.StripHeight;
   const yb = YS - d.StripRecess - d.StripThick, yf = YS - d.StripRecess;
   let body = T.prismXY([[-h, yb], [h, yb], [hf, yf], [-hf, yf]], floor, sh);
-  // The fit test carries one key in the middle (no snap), so it tries the key fit too.
-  if (keyOffsets(d).length) body = T.k(body.add(stripKey(T, d, 0, yb, floor + sh / 2, false)));
+  // The fit test carries one key in the middle with its snap bump, so it tries the key slide and click too.
+  if (keyOffsets(d).length) body = T.k(body.add(stripKey(T, d, 0, yb, floor + sh / 2, true)));
   if (d.StripLeadIn > 0) {
     const c = d.StripLeadIn;
     body = T.k(body.subtract(T.prismYZ([[yb + c + 1, floor - 1], [yb - 1, floor + c + 1], [yb - 1, floor - 1]], -h - 2, 2 * h + 4)));

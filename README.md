@@ -42,8 +42,8 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 - **Attachments:** the loop end caps, the original end caps and long end caps, link and extension adapters, the LC fibre adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once.
 
 ### Set the fit
-- **Strip fit test:** a small block and test strips with their gap printed on them. Print it first.
-- **Centre key:** a dovetail key on the back of each strip slides down a channel in the pocket wall and holds the middle of the strip in, so it cannot bow out. Choose 0 to 3 keys and set their width, depth, length and gap under **Centre key**; the fit test tries the key too.
+- **Strip fit test:** a small block and test strips with their gap printed on them, with the centre key and its snap. Print it first: it is much quicker than a module.
+- **Centre key:** a dovetail key on the back of each strip slides down a channel in the pocket wall and holds the middle of the strip in, so it cannot bow out. Choose 0 to 3 keys and set their width, depth, length, gap and snap height under **Centre key**; the fit test tries the key too.
 - **Settings by group:** Strip fit, Centre key, Snap, Numbers, Loop end caps, Printing and Pocket shape (advanced). Each setting has a slider, its default and a **Reset** button.
 - **Checks as you type:** settings that cannot work together are named in the footer before you save.
 
@@ -154,7 +154,7 @@ The app checks this repository's releases when it starts and every few minutes w
 ## Troubleshooting
 
 - **The footer lists a problem and Save 3MF is greyed out:** the named settings cannot work together. Change one of them or click **Reset** beside it.
-- **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm. A strip that bows out in the middle is too long: raise the gap, and keep **Keys per strip** at 1 or more. If a key is hard to slide in, raise **Key gap** by 0.05 mm.
+- **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm. A strip that bows out in the middle is too long: raise the gap, and keep **Keys per strip** at 1 or more. If a key is hard to slide in, raise **Key gap** by 0.05 mm. If the middle of a strip stops short and has to be pressed in from the front, lower **Key snap height**.
 - **Bambu Studio asks about the printer or filaments:** keep the project's settings, or pick your own printer and filaments before slicing.
 - **The app takes a while to open:** it unpacks itself every time it starts and shows a **Starting** picture meanwhile. On a busy PC that can take a minute or more. Wait for it; opening it again does not make it faster.
 - **Windows SmartScreen warns about the download:** check that the publisher is James Paull. The app is signed; SmartScreen may still warn while the app is new.

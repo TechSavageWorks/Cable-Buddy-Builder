@@ -331,3 +331,33 @@ test('blank strips print without numbered strips', async () => {
   assert.equal(r.plates[0].entries.length, 2, 'only the two blanks');
   assert.deepEqual(stripPlan(normaliseConfig({ strips: { enabled: false } })), [], 'nothing when no blanks are asked for');
 });
+
+test('a keyed strip slides down its pocket: the key snap bump passes inside the key play', async () => {
+  const w = await loadManifold();
+  const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
+  const r = await build({ modules: { count: 1 }, fitTest: { enabled: false } }, {});
+  assert(r.ok, JSON.stringify(r.problems));
+  const mod = man(r.parts.module), strip = man(r.parts['strip:n1-3-5-7-9-11'].body);
+  // Lifted 3 mm the bump sits on the channel back, not in its groove. Moved 0.22 mm out, less than the
+  // 0.26 mm the key gap allows before the dovetail catches, nothing may hit: the strip slides on down.
+  for (const lift of [2, 3, 5]) {
+    const v = mod.intersect(strip.translate([0, 0.22, lift])).volume();
+    assert(v < 0.01, 'lifted ' + lift + ' mm the strip still hits the module: ' + v);
+  }
+  // Seated, the bump reaches into its groove.
+  const seated = mod.intersect(strip.translate([0, 0, 2])).volume();
+  assert(seated > 0.01, 'pulled up 2 mm without moving out, the bump catches: ' + seated);
+});
+
+test('the fit test tries the key slide and click', async () => {
+  const w = await loadManifold();
+  const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
+  const r = await build({ modules: { count: 0, enabled: false }, strips: { enabled: false }, case: { enabled: false }, caps: { f: 0, m: 0 } }, {});
+  assert(r.ok, JSON.stringify(r.problems));
+  const block = man(r.parts.fitBlock), strip = man(r.parts.fitStrips[1]);   // the default gap
+  // The fit strips are built in the +x pocket on the +y face (x 15, y 4).
+  const placed = strip.translate([15, 0, 0]);
+  assert(block.intersect(placed).volume() < 1e-6, 'the fit strip sits in its pocket without touching');
+  assert(block.intersect(placed.translate([0, 0.22, 3])).volume() < 0.01, 'and slides in past the bump');
+  assert(block.intersect(placed.translate([0, 0, 2])).volume() > 0.01, 'the bump clicks into its groove');
+});

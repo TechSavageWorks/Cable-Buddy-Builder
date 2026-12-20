@@ -38,6 +38,9 @@ export const PARAMS = [
   { key: 'KeyGap', group: 'key', label: 'Key gap', def: 0.15, min: 0.05, max: 0.40, step: 0.01,
     help: 'Gap round each key in its channel, square to the slope. Bigger slides in more easily; smaller holds the middle tighter. The fit test uses it.' },
 
+  { key: 'KeyBump', group: 'key', label: 'Key snap height', def: 0.35, min: 0.00, max: 1.20, step: 0.05,
+    help: 'How far the snap bump stands out from the back of the middle key. The key only lets the strip move out about a quarter of a millimetre, so a taller bump stops the strip sliding down flush. 0 leaves the bump off.' },
+
   { key: 'BumpClear', group: 'snap', label: 'Snap bump clearance', def: 0.20, min: 0.00, max: 0.60, step: 0.05,
     help: 'Clearance between the snap bump and the tip of the groove. Smaller gives a firmer click.' },
   { key: 'DetentDepth', group: 'snap', label: 'Snap groove depth', def: 1.10, min: 0.60, max: 1.40, step: 0.05,

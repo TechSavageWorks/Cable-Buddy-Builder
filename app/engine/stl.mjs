@@ -1,7 +1,7 @@
 // STL export of individual parts: one binary STL per distinct part, in print position (on the bed,
-// centred on x 0, y 0). Identical copies (Module 1 to Module 4) become one file; the count says how
-// many to print. A part made of several pieces (a 2 colour strip's body and numbers) gets one file
-// per piece, since an STL holds one colour.
+// centered on x 0, y 0). Identical copies (Module 1 to Module 4) become one file; the count says how
+// many to print. A part made of several pieces (a 2 color strip's body and numbers) gets one file
+// per piece, since an STL holds one color.
 
 // Binary STL of one mesh ({ positions: [x, y, z, ...], indices: [a, b, c, ...] }).
 export function stlBytes(mesh, header = 'Cable Buddy Builder') {

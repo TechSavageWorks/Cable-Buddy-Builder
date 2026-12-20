@@ -37,7 +37,7 @@ async function compare(label, mine, rel, { alignBoxes = true } = {}) {
   return out;
 }
 
-const cfg = { modules: { count: 1, orientation: 'portDown' }, strips: { enabled: true, start: 1, numbering: 'oddEven', style: 'twoColour', blanks: 1 }, caps: { f: 1, m: 1 }, fitTest: { enabled: true, gaps: [0.10, 0.15, 0.20, 0.25] }, case: { lanes: 0, clasps: 0 } };
+const cfg = { modules: { count: 1, orientation: 'portDown' }, strips: { enabled: true, start: 1, numbering: 'oddEven', style: 'twoColor', blanks: 1 }, caps: { f: 1, m: 1 }, fitTest: { enabled: true, gaps: [0.10, 0.15, 0.20, 0.25] }, case: { lanes: 0, clasps: 0 } };
 const t0 = Date.now();
 const r = await build(cfg, { previewOnly: true });
 console.log('preview build', Date.now() - t0, 'ms', r.ok ? '' : JSON.stringify(r.problems));

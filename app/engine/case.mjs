@@ -3,7 +3,7 @@
 // x = 0, +-43.68, +-87.36) and the lock band (posts for a clasp, 3 units at x = 0, +-87.36). Measured on
 // every lane width, the bands are otherwise the same everywhere, and the lid's top design stays clear of
 // them. To change the counts, each band is first cleared (every unit replaced by a stretched copy of a
-// plain stretch of the same band), then a copy of the centre unit is put at each new position.
+// plain stretch of the same band), then a copy of the center unit is put at each new position.
 // Units are spread evenly over +-87.36 mm, so 5 hinges and 3 locks give back the original parts.
 
 export const HINGES = Object.freeze({ min: 1, max: 5, default: 5 });
@@ -42,7 +42,7 @@ export function caseFeatures(wasm, mesh, kind, { hinges = HINGES.default, locks 
     let m = orig;
     for (const [type, n] of [['hinge', hinges], ['lock', locks]]) {
       const u = UNIT[type], side = SIDE[kind][type], e = 0.01;
-      // The plain stretch of this band, one unit long, and the centre unit, each a hair oversize.
+      // The plain stretch of this band, one unit long, and the center unit, each a hair oversize.
       const plain = k(k(orig.intersect(bandBox(side, u.plain[0], u.plain[1], 0.02))).translate([-u.plain[0], 0, 0]));
       const plainLen = u.plain[1] - u.plain[0];
       const unit = k(orig.intersect(bandBox(side, -u.half - e, u.half + e, 0.02)));

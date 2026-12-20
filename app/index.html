@@ -87,9 +87,9 @@
         </div>
         <label class="check"><input type="checkbox" id="stripFlip"> Flip strips <button type="button" class="tip" data-tip="Makes the strips read the right way from the other side: the numbers run the other way along the strip and turn upside down. Use it when the modules hang upside down, for example under a shelf.">?</button></label>
         <div class="row stack">
-          <span class="label">Style <button type="button" class="tip" data-tip="2 colour prints the numbers as a coloured inlay (needs an AMS or filament swaps). Engraved prints one colour with the numbers cut in.">?</button></span>
+          <span class="label">Style <button type="button" class="tip" data-tip="2 color prints the numbers as a colored inlay (needs an AMS or filament swaps). Engraved prints one color with the numbers cut in.">?</button></span>
           <div class="segmented" id="stripStyle" role="radiogroup">
-            <button type="button" role="radio" data-value="twoColour">2 colour</button>
+            <button type="button" role="radio" data-value="twoColor">2 color</button>
             <button type="button" role="radio" data-value="engraved">Engraved</button>
           </div>
         </div>
@@ -138,14 +138,14 @@
         </div>
       </details>
 
-      <div class="card" id="colourCard">
-        <h2>Colours</h2>
-        <div id="colourGroups"></div>
-        <details class="colour-parts" id="colourPartsBox">
-          <summary>Each part <span class="changed-count" id="colourPartsCount"></span></summary>
-          <div id="colourParts"></div>
+      <div class="card" id="colorCard">
+        <h2>Colors</h2>
+        <div id="colorGroups"></div>
+        <details class="color-parts" id="colorPartsBox">
+          <summary>Each part <span class="changed-count" id="colorPartsCount"></span></summary>
+          <div id="colorParts"></div>
         </details>
-        <p class="hint" id="colourHint"></p>
+        <p class="hint" id="colorHint"></p>
       </div>
 
       <div id="paramCards"></div>
@@ -176,7 +176,7 @@
           <label class="toggle-pick" data-for="chain">Tongue end <select id="showTongue" aria-label="Part on the tongue end"></select></label>
           <label class="toggle-pick" data-for="chain">Slot end <select id="showSlot" aria-label="Part on the slot end"></select></label>
           <button type="button" class="toggle-chip" data-part="strips" data-for="chain" aria-pressed="true">Strips</button>
-          <button type="button" class="toggle-chip" data-part="numbers" data-for="chain strips" aria-pressed="true" title="Only 2 colour strips have separate numbers">Numbers</button>
+          <button type="button" class="toggle-chip" data-part="numbers" data-for="chain strips" aria-pressed="true" title="Only 2 color strips have separate numbers">Numbers</button>
           <button type="button" class="toggle-chip" id="lidClosed" data-for="lid" aria-pressed="false" title="Close the lid and snap the clasps shut, or open it again">Closed</button>
           <label class="toggle-pick slider-pick" data-for="lid" title="Drag to open and close the lid">Lid <input type="range" id="lidAngle" min="0" max="180" step="1" aria-label="How far the lid is open, in degrees"><output id="lidText" for="lidAngle"></output></label>
           <label class="toggle-pick slider-pick" data-for="case" title="Drag to swing the clasps open and snap them shut. The lid opens only with the clasps open.">Clasps <input type="range" id="claspAngle" min="0" max="180" step="1" aria-label="How far the clasps are open, in degrees"><output id="claspText" for="claspAngle"></output></label>

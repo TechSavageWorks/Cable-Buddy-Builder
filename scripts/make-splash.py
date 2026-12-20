@@ -14,13 +14,13 @@ d = ImageDraw.Draw(img)
 icon = Image.open(os.path.join(ROOT, 'assets', 'icon.png')).convert('RGBA').resize((128 * K, 128 * K), Image.LANCZOS)
 img.paste(icon, ((W * K - icon.width) // 2, 62 * K), icon)
 
-def centred(text, size, y, colour):
+def centered(text, size, y, color):
     font = ImageFont.truetype(FONT, size * K)
     w = d.textlength(text, font=font)
-    d.text(((W * K - w) / 2, y * K), text, font=font, fill=colour)
+    d.text(((W * K - w) / 2, y * K), text, font=font, fill=color)
 
-centred('Cable Buddy Builder', 38, 210, TEXT)
-centred('Starting. On a busy PC this can take a minute.', 20, 268, MUTED)
+centered('Cable Buddy Builder', 38, 210, TEXT)
+centered('Starting. On a busy PC this can take a minute.', 20, 268, MUTED)
 d.rectangle([0, 0, W * K - 1, H * K - 1], outline=EDGE, width=K)   # thin edge, so it stands out on a dark desktop
 
 out = img.resize((W, H), Image.LANCZOS)

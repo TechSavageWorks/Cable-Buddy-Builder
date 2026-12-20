@@ -67,7 +67,7 @@ export const CLASP = Object.freeze({ min: 0, max: 180, default: 0, free: 45, ope
 export const END_DIRECTION = Object.freeze({ tongue: -1, slot: 1 });
 export const DEFAULT_ASSEMBLY = Object.freeze({ main: 'module', tongue: 'loopF', slot: 'loopM', view: 'chain', lid: LID.default, out: SLIDE.default, ends: ENDS.default, clasp: CLASP.default });
 
-export function normaliseAssembly(a = {}) {
+export function normalizeAssembly(a = {}) {
   const pick = (list, v, d) => list.some(x => x.key === v) ? v : d;
   const num = (v, r) => Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(r.max, Math.max(r.min, Math.round(Number(v)))) : r.default;
   return { main: pick(MAIN_PARTS, a?.main, DEFAULT_ASSEMBLY.main), tongue: pick(TONGUE_PARTS, a?.tongue, DEFAULT_ASSEMBLY.tongue), slot: pick(SLOT_PARTS, a?.slot, DEFAULT_ASSEMBLY.slot),
@@ -116,7 +116,7 @@ export function claspMatrices(baseBounds, lidBounds, locks, open, angle) {
 // The clasp angle drawn: a lid that is open has its clasps open.
 export const claspAngle = a => a.lid > 0 && a.clasp < CLASP.free ? CLASP.open : a.clasp;
 
-// Parts laid in a row along x in front of the case (low y), each centred on its own bounds, a gap apart.
+// Parts laid in a row along x in front of the case (low y), each centered on its own bounds, a gap apart.
 export function rowBeside(bounds, frontY, gap = 8) {
   const widths = bounds.map(b => b.hi[0] - b.lo[0]), total = widths.reduce((a, w) => a + w, 0) + gap * Math.max(0, bounds.length - 1);
   let x = -total / 2;
@@ -144,20 +144,20 @@ export function multiply(a, b) {
 // What to draw. Each entry: { source, matrix } where source is
 //   { engine: 'module' | 'capF' | 'capM' }, { file: '<attachment file>' } or { strips: true } (the main module's strips),
 // and matrix is row-major (null for the design frame as built). end: 'tongue' or 'slot' for a part on that end and
-// anything beyond it, so the view can slide them off along the joint. colourKey: which colour the part takes (colours.mjs).
+// anything beyond it, so the view can slide them off along the joint. colorKey: which color the part takes (colors.mjs).
 export function assemblyPlan(choice) {
-  const c = normaliseAssembly(choice), out = [];
+  const c = normalizeAssembly(choice), out = [];
   const main = MAIN_PARTS.find(x => x.key === c.main);
   const addMain = (at, end) => {
     if (main.key === 'none') return;
     const m = main.pose ? (at ? multiply(at, main.pose) : main.pose) : at;
-    out.push({ source: main.file ? { file: main.file } : { engine: 'module' }, matrix: m || null, end, colourKey: main.key });
+    out.push({ source: main.file ? { file: main.file } : { engine: 'module' }, matrix: m || null, end, colorKey: main.key });
     if (main.strips) out.push({ source: { strips: true }, matrix: at || null, end });
   };
   addMain(null, null);
   for (const [end, part] of [['tongue', TONGUE_PARTS.find(x => x.key === c.tongue)], ['slot', SLOT_PARTS.find(x => x.key === c.slot)]]) {
     if (part.key === 'none') continue;
-    out.push({ source: part.engine ? { engine: part.engine } : { file: part.file }, matrix: part.pose || null, end, colourKey: part.engine || part.key });
+    out.push({ source: part.engine ? { engine: part.engine } : { file: part.file }, matrix: part.pose || null, end, colorKey: part.engine || part.key });
     if (part.link) addMain(part.link, end);
   }
   return out;

@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unzipSync, strFromU8 } from 'fflate';
 import { PARAMS, DEFAULTS, clampParams, problems, derive } from '../app/engine/params.mjs';
-import { build, normaliseConfig, stripPlan, fitGaps } from '../app/engine/build.mjs';
+import { build, normalizeConfig, stripPlan, fitGaps } from '../app/engine/build.mjs';
 import { flushVolume, columns } from '../app/engine/bambu.mjs';
-import { ACCESSORIES, normaliseAccessories } from '../app/engine/accessories.mjs';
+import { ACCESSORIES, normalizeAccessories } from '../app/engine/accessories.mjs';
 import { readAsset, parseStl, isClosed, meshVolume, bounds } from '../app/engine/mesh.mjs';
 import { checkPlates, PRINTERS } from '../app/engine/layout.mjs';
 import { stlFiles } from '../app/engine/stl.mjs';
@@ -47,7 +47,7 @@ test('plate columns follow Bambu Studio', () => {
 });
 
 test('strips are numbered odd and even per module, with a prefix', () => {
-  const cfg = normaliseConfig({ modules: { count: 2 }, strips: { prefix: 'A', start: 13 } });
+  const cfg = normalizeConfig({ modules: { count: 2 }, strips: { prefix: 'A', start: 13 } });
   assert.deepEqual(stripPlan(cfg).map(s => s.name), ['Strip A13-A23', 'Strip A14-A24', 'Strip A25-A35', 'Strip A26-A36']);
   assert.deepEqual(fitGaps(cfg), [0.15, 0.2, 0.25, 0.3]);
 });
@@ -64,22 +64,22 @@ test('every shipped part file is a closed mesh', async () => {
   }
 });
 
-test('attachments sit on the bed, centred, in their print position', async () => {
+test('attachments sit on the bed, centered, in their print position', async () => {
   for (const a of ACCESSORIES) {
     const m = plain(parseStl(await readAsset('../../parts/accessories/' + a.file + '.stl')));
     const b = bounds([m]);
     assert(Math.abs(b.lo[2]) < 1e-3, a.file + ' is not on the bed');
-    assert(Math.abs(b.lo[0] + b.hi[0]) < 1e-3 && Math.abs(b.lo[1] + b.hi[1]) < 1e-3, a.file + ' is not centred');
+    assert(Math.abs(b.lo[0] + b.hi[0]) < 1e-3 && Math.abs(b.lo[1] + b.hi[1]) < 1e-3, a.file + ' is not centered');
   }
-  assert.deepEqual(normaliseAccessories({ endCapF: 99, hangerM: -3, lc: '2' }).endCapF, 12);
-  assert.equal(normaliseAccessories({ hangerM: -3 }).hangerM, 0);
-  assert.equal(normaliseAccessories({ lc: '2' }).lc, 2);
+  assert.deepEqual(normalizeAccessories({ endCapF: 99, hangerM: -3, lc: '2' }).endCapF, 12);
+  assert.equal(normalizeAccessories({ hangerM: -3 }).hangerM, 0);
+  assert.equal(normalizeAccessories({ lc: '2' }).lc, 2);
 });
 
 test('the default project builds, lays out cleanly and writes a complete 3MF', async () => {
   const r = await build({});
   assert(r.ok, JSON.stringify(r.problems));
-  assert.deepEqual(r.plates.map(p => p.title), ['Strip fit test - print first', 'Modules - port side down', 'Number strips - 2 colour',
+  assert.deepEqual(r.plates.map(p => p.title), ['Strip fit test - print first', 'Modules - port side down', 'Number strips - 2 color',
     'Case 3-lane base', 'Case 3-lane lid', 'Case clasps', 'Attachments']);
   assert.deepEqual(checkPlates(r.plates, PRINTERS.bambu256), []);
   for (const p of r.plates) for (const e of p.entries) for (const q of e.item.parts) assert(isClosed(q.mesh), p.title + ' / ' + e.item.name);
@@ -132,7 +132,7 @@ test('part STLs: one valid binary STL per distinct part, copies counted once', a
 
 test('plates are laid out as neat rows that share one left edge', async () => {
   const r = await build({});
-  for (const title of ['Modules - port side down', 'Number strips - 2 colour']) {
+  for (const title of ['Modules - port side down', 'Number strips - 2 color']) {
     const p = r.plates.find(q => q.title === title);
     const rows = new Map();
     for (const e of p.entries) { const k = Math.round(e.y); rows.set(k, Math.min(rows.get(k) ?? Infinity, e.x - e.item.w / 2)); }
@@ -191,11 +191,11 @@ test('loop cap M closes the strap opening below its outer wall', async () => {
 
 test('modules and the case have Print tick boxes that keep their count and size', async () => {
   // Settings from before the tick boxes: 0 modules or No case turn the group off and keep a usable count.
-  let c = normaliseConfig({ modules: { count: 0 }, case: { lanes: 0, dividers: 2 } });
+  let c = normalizeConfig({ modules: { count: 0 }, case: { lanes: 0, dividers: 2 } });
   assert.deepEqual([c.modules.enabled, c.modules.count, c.case.enabled, c.case.lanes], [false, 4, false, 3]);
-  c = normaliseConfig({ modules: { count: 6 }, case: { lanes: 4 } });
+  c = normalizeConfig({ modules: { count: 6 }, case: { lanes: 4 } });
   assert.deepEqual([c.modules.enabled, c.modules.count, c.case.enabled, c.case.lanes], [true, 6, true, 4]);
-  c = normaliseConfig({ modules: { enabled: false, count: 6 }, case: { enabled: false, lanes: 4 } });
+  c = normalizeConfig({ modules: { enabled: false, count: 6 }, case: { enabled: false, lanes: 4 } });
   assert.deepEqual([c.modules.count, c.case.lanes, stripPlan(c).length], [6, 4, 12], 'turned off, the count and size are kept, and the strips still follow the count');
   const r = await build({ modules: { enabled: false, count: 6 }, case: { enabled: false, lanes: 4, dividers: 2 }, caps: { f: 1, m: 0 }, strips: { enabled: false }, fitTest: { enabled: false } });
   assert(r.ok, JSON.stringify(r.problems));
@@ -237,19 +237,19 @@ test('Assembled view: every end part and main module sits on the module joint it
 test('number strips print on their own when the modules are not printed', async () => {
   const r = await build({ modules: { enabled: false, count: 2 }, case: { enabled: false }, caps: { f: 0, m: 0 }, fitTest: { enabled: false } });
   assert(r.ok, JSON.stringify(r.problems));
-  assert.deepEqual(r.plates.map(p => p.title), ['Number strips - 2 colour']);
+  assert.deepEqual(r.plates.map(p => p.title), ['Number strips - 2 color']);
   assert.equal(r.plates[0].entries.length, 4, 'two strips for each of the 2 modules counted');
 });
 
 test('strip numbering: odd and even either way round, in order, or the top row first', () => {
-  const rows = numbering => stripPlan(normaliseConfig({ modules: { count: 2 }, strips: { numbering } })).map(s => s.labels.join(' '));
+  const rows = numbering => stripPlan(normalizeConfig({ modules: { count: 2 }, strips: { numbering } })).map(s => s.labels.join(' '));
   assert.deepEqual(rows('oddEven'), ['1 3 5 7 9 11', '2 4 6 8 10 12', '13 15 17 19 21 23', '14 16 18 20 22 24']);
   assert.deepEqual(rows('evenOdd'), ['2 4 6 8 10 12', '1 3 5 7 9 11', '14 16 18 20 22 24', '13 15 17 19 21 23']);
   assert.deepEqual(rows('inOrder'), ['1 2 3 4 5 6', '7 8 9 10 11 12', '13 14 15 16 17 18', '19 20 21 22 23 24']);
   assert.deepEqual(rows('rows'), ['1 2 3 4 5 6', '13 14 15 16 17 18', '7 8 9 10 11 12', '19 20 21 22 23 24']);
-  const s = normaliseConfig({ strips: { numbering: 'zigzag', turn: 45, flip: 'yes' } }).strips;
+  const s = normalizeConfig({ strips: { numbering: 'zigzag', turn: 45, flip: 'yes' } }).strips;
   assert.deepEqual([s.numbering, s.turn, s.flip], ['oddEven', 0, false]);
-  assert.equal(normaliseConfig({ strips: { turn: '270', flip: true } }).strips.turn, 270);
+  assert.equal(normalizeConfig({ strips: { turn: '270', flip: true } }).strips.turn, 270);
 });
 
 test('strip numbers turn on the strip and run the other way on a flipped strip', async () => {
@@ -280,8 +280,8 @@ test('the top and bottom strips turn their numbers separately; old single-turn s
   const height = m => { const b = bounds([m]); return b.hi[2] - b.lo[2]; };
   const top = r.parts['strip:n1-3-5-7-9-11'].numbers, bottom = r.parts['strip:n2-4-6-8-10-12'].numbers;
   assert(height(bottom) > height(top) + 3, height(bottom) + ' vs ' + height(top));
-  assert.deepEqual(stripPlan(normaliseConfig({ modules: { count: 1 }, strips: { turn: 180 } })).map(s => s.turn), [180, 180]);
-  assert.deepEqual(stripPlan(normaliseConfig({ modules: { count: 1 }, strips: { turn: 90, turnBottom: 270 } })).map(s => s.turn), [90, 270]);
+  assert.deepEqual(stripPlan(normalizeConfig({ modules: { count: 1 }, strips: { turn: 180 } })).map(s => s.turn), [180, 180]);
+  assert.deepEqual(stripPlan(normalizeConfig({ modules: { count: 1 }, strips: { turn: 90, turnBottom: 270 } })).map(s => s.turn), [90, 270]);
 });
 
 test('strips leave end room in the pocket and the face ends are chamfered for the first layer', async () => {
@@ -301,7 +301,7 @@ test('strips leave end room in the pocket and the face ends are chamfered for th
   assert(Math.abs(all - d.StripBackLength / 2) < 0.01, 'the back keeps its full length: ' + all);
 });
 
-test('centre keys hold the middle of the strip in and clear the module in both pockets', async () => {
+test('center keys hold the middle of the strip in and clear the module in both pockets', async () => {
   const w = await loadManifold();
   const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
   const parts = async params => {
@@ -323,13 +323,13 @@ test('centre keys hold the middle of the strip in and clear the module in both p
 });
 
 test('blank strips print without numbered strips', async () => {
-  const cfg = normaliseConfig({ modules: { count: 3 }, strips: { enabled: false, blanks: 2 } });
+  const cfg = normalizeConfig({ modules: { count: 3 }, strips: { enabled: false, blanks: 2 } });
   assert.deepEqual(stripPlan(cfg).map(s => s.name), ['Strip blank 1', 'Strip blank 2']);
   const r = await build({ modules: { enabled: false, count: 3 }, strips: { enabled: false, blanks: 2 }, case: { enabled: false }, caps: { f: 0, m: 0 }, fitTest: { enabled: false } });
   assert(r.ok, JSON.stringify(r.problems));
   assert.equal(r.plates.length, 1);
   assert.equal(r.plates[0].entries.length, 2, 'only the two blanks');
-  assert.deepEqual(stripPlan(normaliseConfig({ strips: { enabled: false } })), [], 'nothing when no blanks are asked for');
+  assert.deepEqual(stripPlan(normalizeConfig({ strips: { enabled: false } })), [], 'nothing when no blanks are asked for');
 });
 
 test('the key snap bump catches by a light click: past the key play, but far less than the bump that had to be pressed in', async () => {
@@ -384,17 +384,17 @@ const viewTools = async () => {
 };
 
 test('the Assembled view offers every part that can print, and keeps its choices in range', async () => {
-  const { VIEWS, normaliseAssembly, LID, SLIDE } = await import('../app/engine/assembly.mjs');
+  const { VIEWS, normalizeAssembly, LID, SLIDE } = await import('../app/engine/assembly.mjs');
   for (const a of ACCESSORIES) assert(VIEWS.some(v => v.key === a.key && v.file === a.file), a.name);
   for (const k of ['chain', 'case', 'hingeTest', 'fitTest', 'strips']) assert(VIEWS.some(v => v.key === k), k);
   assert.equal(new Set(VIEWS.map(v => v.key)).size, VIEWS.length, 'view keys are unique');
-  const d = normaliseAssembly();
+  const d = normalizeAssembly();
   assert.equal(d.view, 'chain'); assert.equal(d.lid, LID.default); assert.equal(d.out, SLIDE.default);
-  const n = normaliseAssembly({ view: 'nope', lid: 500, out: -3 });
+  const n = normalizeAssembly({ view: 'nope', lid: 500, out: -3 });
   assert.deepEqual([n.view, n.lid, n.out], ['chain', LID.max, SLIDE.min]);
-  assert.equal(normaliseAssembly({ lid: 'x' }).lid, LID.default);
+  assert.equal(normalizeAssembly({ lid: 'x' }).lid, LID.default);
   // Settings saved before the view picker still load.
-  assert.equal(normaliseAssembly({ main: 'none', tongue: 'endCapF', slot: 'loopM' }).view, 'chain');
+  assert.equal(normalizeAssembly({ main: 'none', tongue: 'endCapF', slot: 'loopM' }).view, 'chain');
 });
 
 test('the case lid closes onto the base and swings clear of it at every size', async () => {
@@ -485,7 +485,7 @@ test('Assembled view: every end part slides off its joint the way the joint runs
 
 test('the clasps hinge on the lid and snap shut over the base pins at every case size', async () => {
   const { buildView } = await import('../app/engine/build.mjs');
-  const { lidMatrix, claspMatrices, claspAngle, normaliseAssembly, CLASP } = await import('../app/engine/assembly.mjs');
+  const { lidMatrix, claspMatrices, claspAngle, normalizeAssembly, CLASP } = await import('../app/engine/assembly.mjs');
   const { man, place } = await viewTools();
   for (const lanes of [2, 3, 4, 6]) {
     const r = await buildView({ case: { lanes, locks: 3 } }, 'case');
@@ -504,31 +504,37 @@ test('the clasps hinge on the lid and snap shut over the base pins at every case
     assert(claspMatrices(bb, lb, 3, 0, 0).length === 3 && claspMatrices(bb, lb, 0, 0, 0).length === 0, 'one clasp for each lock');
   }
   // The lid cannot open on shut clasps: an open lid shows its clasps open.
-  assert.equal(claspAngle(normaliseAssembly({ lid: 90, clasp: 0 })), CLASP.open);
-  assert.equal(claspAngle(normaliseAssembly({ lid: 0, clasp: 0 })), 0);
-  assert.equal(claspAngle(normaliseAssembly({ lid: 90, clasp: 160 })), 160);
+  assert.equal(claspAngle(normalizeAssembly({ lid: 90, clasp: 0 })), CLASP.open);
+  assert.equal(claspAngle(normalizeAssembly({ lid: 0, clasp: 0 })), 0);
+  assert.equal(claspAngle(normalizeAssembly({ lid: 90, clasp: 160 })), 160);
 });
 
-test('colours: parts follow their group until set, groups follow Modules and caps, old settings still load', async () => {
-  const { normaliseColours, partColour, colourPattern, COLOUR_PARTS } = await import('../app/engine/colours.mjs');
-  const old = normaliseColours({ body: '#112233', strip: '#ffffff', numbers: '#000000' });
+test('colors: parts follow their group until set, groups follow Modules and caps, old settings still load', async () => {
+  const { normalizeColors, partColor, colorPattern, COLOR_PARTS } = await import('../app/engine/colors.mjs');
+  const old = normalizeColors({ body: '#112233', strip: '#ffffff', numbers: '#000000' });
   assert.deepEqual(old, { body: '#112233', strip: '#FFFFFF', numbers: '#000000', case: null, attachments: null, fitTest: null, parts: {} });
-  assert.equal(partColour(old, 'caseLid'), '#112233');
-  assert.equal(partColour(old, 'blank'), '#FFFFFF');
-  const c = normaliseColours({ ...old, case: '#00ff00', parts: { clasp: '#FF0000', nope: '#123456', module: 'red' } });
+  assert.equal(partColor(old, 'caseLid'), '#112233');
+  assert.equal(partColor(old, 'blank'), '#FFFFFF');
+  const c = normalizeColors({ ...old, case: '#00ff00', parts: { clasp: '#FF0000', nope: '#123456', module: 'red' } });
   assert.deepEqual(c.parts, { clasp: '#FF0000' });
-  assert.equal(partColour(c, 'caseBase'), '#00FF00');
-  assert.equal(partColour(c, 'clasp'), '#FF0000');
-  assert.equal(partColour(c, 'capF'), '#112233');
-  for (const p of COLOUR_PARTS) assert(/^#[0-9A-F]{6}$/.test(partColour(c, p.key)), p.key);
-  // The pattern says only which parts share a colour.
-  assert.equal(colourPattern(old), colourPattern(normaliseColours({ body: '#445566' })));
-  assert.notEqual(colourPattern(old), colourPattern(c));
+  assert.equal(partColor(c, 'caseBase'), '#00FF00');
+  assert.equal(partColor(c, 'clasp'), '#FF0000');
+  assert.equal(partColor(c, 'capF'), '#112233');
+  for (const p of COLOR_PARTS) assert(/^#[0-9A-F]{6}$/.test(partColor(c, p.key)), p.key);
+  // The pattern says only which parts share a color.
+  assert.equal(colorPattern(old), colorPattern(normalizeColors({ body: '#445566' })));
+  assert.notEqual(colorPattern(old), colorPattern(c));
+  // Settings saved before 0.1.21 used British names: colours and the strip style twoColour.
+  const saved = normalizeConfig({ colours: { body: '#112233', parts: { clasp: '#FF0000' } }, strips: { style: 'twoColour' } });
+  assert.equal(saved.colors.body, '#112233');
+  assert.equal(saved.colors.parts.clasp, '#FF0000');
+  assert.equal(saved.strips.style, 'twoColor');
+  assert.equal(normalizeConfig({ strips: { style: 'engraved' } }).strips.style, 'engraved');
 });
 
-test('each different colour is its own filament, with every per-filament setting grown to match', async () => {
-  const colours = { body: '#5E43B7', strip: '#FFFFFF', numbers: '#000000', case: '#2266AA', parts: { clasp: '#DD3322', module: '#5E43B7' } };
-  const r = await build({ colours });
+test('each different color is its own filament, with every per-filament setting grown to match', async () => {
+  const colors = { body: '#5E43B7', strip: '#FFFFFF', numbers: '#000000', case: '#2266AA', parts: { clasp: '#DD3322', module: '#5E43B7' } };
+  const r = await build({ colors });
   assert(r.ok, JSON.stringify(r.problems));
   assert.deepEqual(r.palette, ['#5E43B7', '#FFFFFF', '#000000', '#2266AA', '#DD3322']);
   const extruders = title => [...new Set(r.plates.find(p => p.title === title).entries.flatMap(e => e.item.parts.map(q => q.extruder)))];
@@ -550,16 +556,16 @@ test('each different colour is its own filament, with every per-filament setting
   }
 });
 
-test('a plate whose parts differ in colour keeps room for the prime tower, and more than 16 colours is a problem', async () => {
-  const { COLOUR_PARTS } = await import('../app/engine/colours.mjs');
+test('a plate whose parts differ in color keeps room for the prime tower, and more than 16 colors is a problem', async () => {
+  const { COLOR_PARTS } = await import('../app/engine/colors.mjs');
   const plain3 = await build({});
-  assert.deepEqual(plain3.plates.filter(p => p.multiColour).map(p => p.title), ['Number strips - 2 colour']);
-  const mixed = await build({ colours: { parts: { capF: '#FF8800' } } });
+  assert.deepEqual(plain3.plates.filter(p => p.multiColor).map(p => p.title), ['Number strips - 2 color']);
+  const mixed = await build({ colors: { parts: { capF: '#FF8800' } } });
   assert(mixed.ok, JSON.stringify(mixed.problems));
   const caps = mixed.plates.find(p => p.entries.some(e => /Loop End Cap F/.test(e.item.name)));
-  assert(caps && caps.multiColour, 'the plate with cap F is not marked as more than one colour');
-  const parts = Object.fromEntries(COLOUR_PARTS.map((p, i) => [p.key, '#' + (0x100000 + i * 0x0A0B0C).toString(16).toUpperCase().slice(-6)]));
-  const many = await build({ colours: { parts }, accessories: Object.fromEntries(ACCESSORIES.map(a => [a.key, 1])) });
+  assert(caps && caps.multiColor, 'the plate with cap F is not marked as more than one color');
+  const parts = Object.fromEntries(COLOR_PARTS.map((p, i) => [p.key, '#' + (0x100000 + i * 0x0A0B0C).toString(16).toUpperCase().slice(-6)]));
+  const many = await build({ colors: { parts }, accessories: Object.fromEntries(ACCESSORIES.map(a => [a.key, 1])) });
   assert(!many.ok);
   assert.match(many.problems[0].message, /Bambu Studio takes up to 16/);
 });

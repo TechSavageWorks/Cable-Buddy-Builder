@@ -1,5 +1,5 @@
 // Cable Buddy parts, built the way the Fusion scripts build them, in the design frame of the user's
-// v1 assembly: module from x 156.59 to 272.24, back at z -14, port face at z 3, centre line y -3.
+// v1 assembly: module from x 156.59 to 272.24, back at z -14, port face at z 3, center line y -3.
 // Sources: fusion/CableBuddy_Module.py, CableBuddy_Strips.py, CableBuddy_LoopCaps.py and
 // source/tongue_cut.py, fit_batch.py, loop_batch.py in the Cable Buddy v2 folder.
 
@@ -100,8 +100,8 @@ function moduleCuts(T, d) {
     const yc = surface - s * 0.5;
     cuts.push(T.box(F.CX - d.PushSlotLength / 2, yc - d.PushSlotWidth / 2, F.SLOT_Z0, d.PushSlotLength, d.PushSlotWidth,
       d.PocketFloor + (F.BACK_Z - F.SLOT_Z0) + 0.1));
-    const dd = d.DetentDepth, keys = keyOffsets(d), centre = keys.includes(0);
-    if (!centre) cuts.push(T.prismYZ([[yb + s * 0.1, F.ZC - (dd + 0.1)], [yb + s * 0.1, F.ZC + dd + 0.1], [yb - s * dd, F.ZC]],
+    const dd = d.DetentDepth, keys = keyOffsets(d), center = keys.includes(0);
+    if (!center) cuts.push(T.prismYZ([[yb + s * 0.1, F.ZC - (dd + 0.1)], [yb + s * 0.1, F.ZC + dd + 0.1], [yb - s * dd, F.ZC]],
       F.CX - d.DetentLength / 2, d.DetentLength));
     for (const k of keys) cuts.push(keyChannel(T, d, F.CX + k * F.PITCH, yb, s, F.ZC, zf + F.POCKET_CUT, k === 0));
     const leg = depth + F.OVERSHOOT - d.PocketLipFlat, yc2 = surface + s * F.OVERSHOOT, yi = yc2 - s * leg;
@@ -112,14 +112,14 @@ function moduleCuts(T, d) {
   return T.union(cuts);
 }
 
-// ---------------------------------------------------------------- centre keys
+// ---------------------------------------------------------------- center keys
 // Dovetail keys on the strip back slide down channels in the pocket wall and hold the strip in at the middle.
 // Keys sit behind the walls between ports (x = cx + k * PITCH). Behind the middle wall the module is hollow
-// from about z -9.5 and 1 mm back, so a key stops at KeyLength (at most 8.5) round the strip centre.
+// from about z -9.5 and 1 mm back, so a key stops at KeyLength (at most 8.5) round the strip center.
 export function keyOffsets(d) {
   return [[], [0], [-1, 1], [-2, 0, 2]][Math.round(d.KeyCount)] || [];
 }
-// A key on a strip whose back is at yb (+Y frame: the key points to -y), centred at (xc, zc).
+// A key on a strip whose back is at yb (+Y frame: the key points to -y), centered at (xc, zc).
 function stripKey(T, d, xc, yb, zc, bump) {
   const s = d.DovetailSlope, kd = d.KeyDepth, hw = t => d.KeyWidth / 2 + s * t;
   const kb = zc - d.KeyLength / 2, kt = zc + d.KeyLength / 2;
@@ -194,13 +194,13 @@ async function strip(T, d, labels, font, look = {}) {
       const cx = F.CX + (look.flip ? i - 2.5 : 2.5 - i) * F.PITCH;
       const room = Math.min(F.PITCH - 2.5, 2 * (lf / 2 - Math.abs(cx - F.CX)) - 1.0);
       const turn = ((look.turn || 0) + (look.flip ? 180 : 0)) % 360, side = turn % 180 !== 0;
-      // A sideways number runs up the strip, so its length must fit the strip's height around the number centre.
+      // A sideways number runs up the strip, so its length must fit the strip's height around the number center.
       const tall = 2 * Math.min(F.ZC - z0, ztop - F.ZC) - 1.5;
       const o = labelOutline(font, text, side ? Math.min(d.NumberHeight, room) : d.NumberHeight, side ? tall : room);
       if (!o.contours.length) continue;
-      // Centre each number on its own middle, turn it clockwise as seen from the face, then
+      // Center each number on its own middle, turn it clockwise as seen from the face, then
       // (a, b) = (-u, v): a mirror in 2D so the 3D placement below is a proper rotation.
-      // Upright numbers keep the shared baseline; turned ones centre on their own ink.
+      // Upright numbers keep the shared baseline; turned ones center on their own ink.
       const vs = o.contours.flat().map(p => p[1]);
       const hh = turn ? (Math.min(...vs) + Math.max(...vs)) / 2 : d.NumberHeight / 2;
       const cw = ([u, v]) => turn === 90 ? [v, -u] : turn === 180 ? [-u, -v] : turn === 270 ? [-v, u] : [u, v];
@@ -302,7 +302,7 @@ export const ORIENT = Object.freeze({
 
 // ---------------------------------------------------------------- public builders
 // Each returns plain meshes in the design frame: { parts: [{ name, role, positions, indices }] }.
-// role: 'body' (module colour), 'strip', 'numbers'.
+// role: 'body' (module color), 'strip', 'numbers'.
 export async function buildParts(wasm, font, params, request) {
   const d = derive(params), S = new Scope(wasm), T = tools(S);
   const out = {};

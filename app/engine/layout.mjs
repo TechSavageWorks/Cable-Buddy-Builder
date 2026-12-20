@@ -1,6 +1,6 @@
 // Plate layout, after Cable Buddy v2/source/plate_pack.py and MakerWorld Profile/make_profile.py:
 // parts in rows from the front of the bed, clear of the bed edges, of the X1/P1 blocked front-left corner
-// (Bambu checks it against each part's outline, so the whole outline box keeps clear) and, on multi-colour
+// (Bambu checks it against each part's outline, so the whole outline box keeps clear) and, on multi-color
 // plates, of a spot for the prime tower at the back right.
 
 import { bounds, transformMesh } from './mesh.mjs';
@@ -16,8 +16,8 @@ const EDGE = 4, GAP = 5, TOWER = [35, 45], TOWER_MARGIN = 5;
 
 const ROT90 = [[0, -1, 0], [1, 0, 0], [0, 0, 1]];
 
-// item: { name, parts: [{ name, role, mesh }] } in print orientation. Returns a copy centred on (0, 0) with z min 0.
-export function normalise(item, rotate = false) {
+// item: { name, parts: [{ name, role, mesh }] } in print orientation. Returns a copy centered on (0, 0) with z min 0.
+export function normalize(item, rotate = false) {
   let parts = item.parts.map(p => ({ ...p, mesh: rotate ? transformMesh(p.mesh, ROT90) : p.mesh }));
   const b = bounds(parts.map(p => p.mesh));
   const t = [-(b.lo[0] + b.hi[0]) / 2, -(b.lo[1] + b.hi[1]) / 2, -b.lo[2]];
@@ -42,7 +42,7 @@ function fits(rect, printer, blocks, edge = EDGE) {
   return !blocks.some(b => overlaps(rect, b));
 }
 
-// Shelf packing of `items` (normalised) onto as many plates as needed. Returns [[{ item, x, y }]] where (x, y) is the item centre.
+// Shelf packing of `items` (normalized) onto as many plates as needed. Returns [[{ item, x, y }]] where (x, y) is the item center.
 function shelfPack(items, printer, blocks) {
   const [W, D] = printer.bed, plates = [];
   let plate = [], rowY = EDGE, rowH = 0, x = EDGE;
@@ -68,9 +68,9 @@ function shelfPack(items, printer, blocks) {
   return plates;
 }
 
-// Neat grid: rows that all start at the same left edge, the whole group centred on the bed and moved
+// Neat grid: rows that all start at the same left edge, the whole group centered on the bed and moved
 // only as far as it must to stay clear of the blocked corner and the prime tower spot. Rows are filled
-// from the front; each part sits centred in its row's depth. Returns null when a plate's group cannot
+// from the front; each part sits centered in its row's depth. Returns null when a plate's group cannot
 // be placed this way (the shelf packer then takes over).
 function gridPack(items, printer, blocks) {
   const [W, D] = printer.bed, uw = W - 2 * EDGE, ud = D - 2 * EDGE;
@@ -100,7 +100,7 @@ function gridPack(items, printer, blocks) {
       y += r.d + GAP;
     }
     const rects = entries.map(e => [e.x - e.item.w / 2, e.y - e.item.d / 2, e.x + e.item.w / 2, e.y + e.item.d / 2]);
-    // Offsets of the group on a 0.5 mm grid, nearest the centred spot first.
+    // Offsets of the group on a 0.5 mm grid, nearest the centered spot first.
     const cx = (W - bw) / 2, cy = (D - bh) / 2;
     let best = null;
     for (let oy = EDGE; oy + bh <= D - EDGE + 1e-6; oy += 0.5) for (let ox = EDGE; ox + bw <= W - EDGE + 1e-6; ox += 0.5) {
@@ -116,7 +116,7 @@ function gridPack(items, printer, blocks) {
 }
 
 // Move a plate's parts together towards the middle of the bed, as far as they stay clear.
-function centre(entries, printer, blocks) {
+function center(entries, printer, blocks) {
   const [W, D] = printer.bed;
   const rects = entries.map(e => [e.x - e.item.w / 2, e.y - e.item.d / 2, e.x + e.item.w / 2, e.y + e.item.d / 2]);
   const lo = [Math.min(...rects.map(r => r[0])), Math.min(...rects.map(r => r[1]))];
@@ -141,7 +141,7 @@ function placeAlone(item, printer, blocks) {
   const [W, D] = printer.bed;
   let best = null;
   for (const rot of [false, true]) {
-    const it = rot ? normalise(item, true) : item;
+    const it = rot ? normalize(item, true) : item;
     for (let y = 1; y + it.d <= D - 1 + 1e-9; y += 0.5) for (let x = 1; x + it.w <= W - 1 + 1e-9; x += 0.5) {
       const r = [x, y, x + it.w, y + it.d];
       if (!fits(r, printer, blocks, 1)) continue;
@@ -164,22 +164,22 @@ export function towerSpot(entries, printer) {
   return [W - m - w, D - m - d];
 }
 
-// groups: [{ title, multiColour, items: [{ name, parts }] }]  ->  plates: [{ title, multiColour, entries, tower }]
+// groups: [{ title, multiColor, items: [{ name, parts }] }]  ->  plates: [{ title, multiColor, entries, tower }]
 export function layoutPlates(groups, printer = PRINTERS.bambu256) {
   const plates = [];
   for (const g of groups) {
     if (!g.items.length) continue;
-    const blocks = blockedRects(printer, g.multiColour);
-    const items = g.items.map(it => normalise(it));
+    const blocks = blockedRects(printer, g.multiColor);
+    const items = g.items.map(it => normalize(it));
     if (g.sort) items.sort((a, b) => b.d - a.d || b.w - a.w);   // deepest first packs mixed parts into fewer rows
     let packed = gridPack(items, printer, blocks);
     const neat = !!packed;
     if (!packed) packed = shelfPack(items, printer, blocks);
     if (!packed) packed = items.map(it => placeAlone(it, printer, blocks) || (() => { throw new Error(it.name + ' does not fit the ' + printer.bed.join(' x ') + ' mm bed.'); })());
     packed.forEach((entries, i) => {
-      if (!neat) centre(entries, printer, blocks);
+      if (!neat) center(entries, printer, blocks);
       const title = g.title + (packed.length > 1 ? ' (' + (i + 1) + ' of ' + packed.length + ')' : '');
-      plates.push({ title, multiColour: !!g.multiColour, entries, tower: towerSpot(entries, printer) });
+      plates.push({ title, multiColor: !!g.multiColor, entries, tower: towerSpot(entries, printer) });
     });
   }
   return plates;
@@ -199,7 +199,7 @@ export function checkPlates(plates, printer = PRINTERS.bambu256) {
       for (const q of rects) if (overlaps([r[0] - 2, r[1] - 2, r[2] + 2, r[3] + 2], q)) issues.push(p.title + ': ' + e.item.name + ' is closer than 2 mm to another part');
       rects.push(r);
     }
-    if (p.multiColour) {
+    if (p.multiColor) {
       const t = [p.tower[0], p.tower[1], p.tower[0] + TOWER[0], p.tower[1] + TOWER[1]];
       if (rects.some(r => overlaps(t, r))) issues.push(p.title + ': the prime tower spot overlaps a part');
     }

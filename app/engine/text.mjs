@@ -1,6 +1,6 @@
 // Port numbers as flat outlines, measured like Fusion's sketch text in CableBuddy_Strips.py:
 // Roboto Condensed Bold, a "1" exactly `height * 7.2099 / 7.2` tall, sitting on the baseline,
-// each label centred on its ink (not its advance width).
+// each label centered on its ink (not its advance width).
 
 import { parse } from '../../node_modules/opentype.js/dist/opentype.mjs';
 import { readAsset } from './mesh.mjs';
@@ -46,7 +46,7 @@ function flatten(commands) {
 const area = c => { let a = 0; for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
 
 // -> { contours: [[[u, v], ...]], width, inkLeft, inkRight } in mm, u to the right, v up, baseline at v = 0,
-// centred on the ink (u = 0 is the middle of the ink). Outer contours counter-clockwise.
+// centered on the ink (u = 0 is the middle of the ink). Outer contours counter-clockwise.
 export function labelOutline(font, text, height, maxWidth = Infinity) {
   const one = font.charToGlyph('1').getBoundingBox();
   let size = height * ONE_RATIO / (one.y2 - one.y1) * font.unitsPerEm;

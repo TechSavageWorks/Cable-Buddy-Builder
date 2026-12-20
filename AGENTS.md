@@ -7,6 +7,7 @@ A Windows desktop app (Electron 44) that builds a print-ready Bambu Studio 3MF o
 
 ## Working with the owner
 - The owner does not merge or release by hand. Push a `feat/` (or `fix/`, `docs/`, `chore/`) branch, open the PR, merge when CI is green, then tag and publish the signed release. Merge with `scripts/ship.sh merge <pr>` and release with `scripts/ship.sh release`: `.claude/settings.json` allows exactly these, so the owner is not asked each time (owner request, 2026-12-19). Do not widen that allow list.
+- American spelling only, everywhere: UI text, docs, code names and comments (color, center, gray, fiber, normalize, labeled, canceled; never colour, centre, grey, fibre, normalise, labelled, cancelled). Owner rule, 2026-12-20. Keys owned by other programs keep their spelling (Bambu Studio's `filament_colour`). Old saved settings that used British names are still read.
 - No emojis in anything written for the owner, including README tiles and status markers (owner rule; it overrides the emoji examples in the shared standard).
 - Every code change bumps `version` in `package.json` and `package-lock.json` and adds `docs/releases/v<version>.md`. Documentation-only changes do not bump, tag or publish.
 - Never auto-download or auto-restart an update. The banner's Download and Install and restart buttons are the only way in.
@@ -25,12 +26,12 @@ A Windows desktop app (Electron 44) that builds a print-ready Bambu Studio 3MF o
 - No islands in any print orientation. Where a part needs support, model a thin snap-off support joined to the part (see `TongueSupportWall`).
 - Every module, cap and adapter uses the same connector, so any end fits any other.
 - No magnets and no hinge hardware; the case hinge and clasps are printed.
-- `parts/case` holds only our own re-modelled case. Never add third-party case files to this repository.
+- `parts/case` holds only our own re-modeled case. Never add third-party case files to this repository.
 
 ## Layout
 - `app/` the Electron app: `main.cjs` (window, protocol, IPC, updater), `preload.cjs`, `app.mjs` (UI), `viewer.mjs` (three.js view, plates, thumbnails), `window-show.cjs` (when the window appears), `index.html`, `styles.css`, `update-*.cjs` and `update-install.ps1` (updater).
 - `app/engine/` the build engine, also usable from Node: `params.mjs` (settings, limits, checks), `build.mjs` (what to build), `geometry.mjs` and `mesh.mjs` (manifold-3d), `text.mjs` (numbers from the bundled font), `layout.mjs` (plates), `bambu.mjs` (3MF writer, flush volumes), `stl.mjs` (STL writer), `case.mjs` (hinge and lock counts), `assembly.mjs` (what the Assembled view shows at each end, and where), `accessories.mjs`, `worker.mjs`, `base/x1c-0.4-pla.json` (project settings).
-- `parts/` STL inputs in print position (`base`, `case`, `accessories`) and the font with its licence.
+- `parts/` STL inputs in print position (`base`, `case`, `accessories`) and the font with its license.
 - `scripts/` layout check and its negative control, signing hook, update manifest, smoke test, `build-3mf.mjs` (CLI), `compare-reference.mjs`, `make-icon.py`, `make-splash.py` (writes `assets/splash.bmp`), `ship.sh` (merge a green PR, start the release).
 - `tests/` `node --test` suites: engine, desktop, updater.
 - `.github/workflows/` `ci.yml`, `release.yml`, `delete-merged-branches.yml` (shared).
@@ -49,10 +50,10 @@ node scripts/build-3mf.mjs out.3mf [config.json]
 - Set `NODE_USE_SYSTEM_CA=0` before `node` or `npm` on the owner's PC; otherwise every start waits 60 to 120 s on the system certificate store.
 - Never list `node_modules/...` in `build.files`. electron-builder already adds production dependencies; listing them again put files into `app.asar` twice, the packaged `package.json` came out corrupt and the app quit at start with exit code 1 and no message. Use only `!node_modules/...` exclusions. A desktop test guards this.
 - Windows PowerShell started from PowerShell 7 (as the release steps do) inherits PowerShell 7's `PSModulePath` and cannot load `Get-AuthenticodeSignature`. `scripts/sign-windows.cjs` removes `PSModulePath` before its signature check; keep it that way.
-- The portable EXE unpacks itself to `%TEMP%` on every start and deletes that folder when the app quits (electron-builder's `portable.nsi`; it cannot be kept). Its splash, `assets/splash.bmp`, covers the wait. `app/window-show.cjs` shows the window only once it has drawn, with a 10 s fallback; never show or maximize it earlier, or a busy PC shows an empty grey window. The smoke test requires `windowPainted` in the health receipt.
+- The portable EXE unpacks itself to `%TEMP%` on every start and deletes that folder when the app quits (electron-builder's `portable.nsi`; it cannot be kept). Its splash, `assets/splash.bmp`, covers the wait. `app/window-show.cjs` shows the window only once it has drawn, with a 10 s fallback; never show or maximize it earlier, or a busy PC shows an empty gray window. The smoke test requires `windowPainted` in the health receipt.
 - Only one copy of the app runs per user (single-instance lock on the settings folder). A leftover `electron.exe` from a dev run makes the packaged app quit at once, and a stale copy holding the debug port makes CDP calls hang. Close every `electron.exe` before testing.
 - To drive the app in tests, start Electron with `--remote-debugging-port` from a background shell; `CableBuddyApp.ready` and `CableBuddyApp.busy` on `window` say when it is idle.
 - Do not run `bambu-studio.exe` (even `--help`) for checks while the owner has Bambu Studio open; it can disturb the open project. Check 3MF files structurally instead (`tests/engine.test.mjs`).
 - Geometry runs in a module Web Worker; WebAssembly needs `'wasm-unsafe-eval'` in the CSP and the `app://` scheme must stay privileged (`standard`, `secure`, `supportFetchAPI`).
-- Colour changes do not rebuild geometry: the build key leaves the colours out, and the 3MF is rebuilt only if the colours differ when saving.
+- Color changes do not rebuild geometry: the build key leaves the colors out, and the 3MF is rebuilt only if the colors differ when saving.
 - Bambu's plate grid is 1.2 bed widths apart in rows of `columns(n)` plates (`bambu.mjs`); the viewer and the 3MF must agree.

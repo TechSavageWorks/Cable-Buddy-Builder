@@ -1,9 +1,9 @@
 // Every setting the user can change, with the same names and defaults as the Fusion scripts
-// (Cable Buddy v2/fusion/CableBuddy_Module, _Strips and _LoopCaps). Lengths are millimetres.
+// (Cable Buddy v2/fusion/CableBuddy_Module, _Strips and _LoopCaps). Lengths are millimeters.
 
 export const GROUPS = [
   { id: 'fit', title: 'Strip fit', help: 'How the number strips slide into the module pockets. Print the fit test first and set the strip end gap to the test strip that slides in best.' },
-  { id: 'key', title: 'Centre key', help: 'Dovetail keys on the back of each strip hold its middle in the pocket, so it cannot bow out.' },
+  { id: 'key', title: 'Center key', help: 'Dovetail keys on the back of each strip hold its middle in the pocket, so it cannot bow out.' },
   { id: 'snap', title: 'Snap', help: 'The bump on the back of each strip clicks into a groove in the pocket.' },
   { id: 'numbers', title: 'Numbers', help: 'Size and depth of the engraved port numbers.' },
   { id: 'loop', title: 'Loop end caps', help: 'The flat tab with a hole for hanging a module by its end.' },
@@ -34,7 +34,7 @@ export const PARAMS = [
   { key: 'KeyDepth', group: 'key', label: 'Key depth', def: 1.0, min: 0.6, max: 1.4, step: 0.05,
     help: 'How far a key stands out from the back of the strip. The channel in the pocket wall gets deeper to match.' },
   { key: 'KeyLength', group: 'key', label: 'Key length', def: 8.0, min: 4.0, max: 8.5, step: 0.5,
-    help: 'Length of a key up the strip, centred on the strip. Both ends are cut at 45 degrees and the channel ends the same way, so it prints without support.' },
+    help: 'Length of a key up the strip, centered on the strip. Both ends are cut at 45 degrees and the channel ends the same way, so it prints without support.' },
   { key: 'KeyGap', group: 'key', label: 'Key gap', def: 0.15, min: 0.05, max: 0.40, step: 0.01,
     help: 'Gap round each key in its channel, square to the slope. Bigger slides in more easily; smaller holds the middle tighter. The fit test uses it.' },
 
@@ -53,7 +53,7 @@ export const PARAMS = [
   { key: 'NumberHeight', group: 'numbers', label: 'Number height', def: 7.2, min: 4.0, max: 9.0, step: 0.1,
     help: 'Height of the digits. Long labels shrink to fit their port.' },
   { key: 'StripEngrave', group: 'numbers', label: 'Number depth', def: 0.60, min: 0.20, max: 1.00, step: 0.05,
-    help: 'How deep the numbers are engraved. In 2-colour strips this is also the thickness of the coloured inlay.' },
+    help: 'How deep the numbers are engraved. In 2-color strips this is also the thickness of the colored inlay.' },
 
   { key: 'LoopHole', group: 'loop', label: 'Hole diameter', def: 16.0, min: 5.0, max: 20.0, step: 0.5,
     help: 'For a hook, nail, screw or carabiner.' },

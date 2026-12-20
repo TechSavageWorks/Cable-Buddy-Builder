@@ -22,7 +22,7 @@ rr((132, 430, 892, 812), 70, (94, 67, 183, 255))
 for x in xs:
     rr((x - 78, 470, x + 78, 600), 16, (20, 22, 32, 255))
     rr((x - 30, 596, x + 30, 630), 10, (20, 22, 32, 255))
-# plugs sitting in the ports (the cable colour shows inside)
+# plugs sitting in the ports (the cable color shows inside)
 for x, c in zip(xs, cab):
     rr((x - 58, 470, x + 58, 560), 12, c)
 # number strip with the port numbers

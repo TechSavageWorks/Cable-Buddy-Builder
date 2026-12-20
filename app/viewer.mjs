@@ -3,7 +3,7 @@
 // Each view (assembly, plates) keeps its own camera: a redraw after a settings change never moves it.
 import * as THREE from '../node_modules/three/build/three.module.js';
 import { columns } from './engine/bambu.mjs';
-import { partColour } from './engine/colours.mjs';
+import { partColor } from './engine/colors.mjs';
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
@@ -109,17 +109,17 @@ export class Viewer {
     this.plates = null;
   }
 
-  meshObject(mesh, colour, { matrix = null } = {}) {
+  meshObject(mesh, color, { matrix = null } = {}) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(mesh.positions), 3));
     g.setIndex(new THREE.BufferAttribute(Uint32Array.from(mesh.indices), 1));
-    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(colour), roughness: 0.62, metalness: 0.02, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.62, metalness: 0.02, flatShading: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const o = new THREE.Mesh(g, m);
     if (matrix) { o.matrixAutoUpdate = false; o.matrix.copy(matrix); }
     return o;
   }
 
-  // items: [{ mesh, colour, matrix }] in the design frame; matrix is row-major 4 x 4 or null.
+  // items: [{ mesh, color, matrix }] in the design frame; matrix is row-major 4 x 4 or null.
   // refit: a different set of parts, so fit the camera to it rather than keep where it was.
   showAssembly(items, refit = false) {
     const kept = this.enter('assembly'), keep = refit ? null : kept;
@@ -127,7 +127,7 @@ export class Viewer {
     for (const it of items) {
       if (!it.mesh) continue;
       const m = it.matrix ? new THREE.Matrix4().set(...it.matrix) : null;
-      this.group.add(this.meshObject(it.mesh, it.colour, { matrix: m }));
+      this.group.add(this.meshObject(it.mesh, it.color, { matrix: m }));
     }
     // Placed parts keep their own matrix; bring the world matrices up to date so the fit sees where they are.
     this.group.updateMatrixWorld(true);
@@ -149,10 +149,10 @@ export class Viewer {
   }
 
   // One plate's bed, blocked corner, prime tower spot and parts, with the bed's front-left corner at (0, 0).
-  plateGroup(plate, index, colours, bed) {
-    const [W, D] = bed, ext = [colours.body, colours.strip, colours.numbers];
-    // Each part in its own colour; extruder numbers only for parts built before colour keys.
-    const colourOf = p => p.colourKey ? partColour(colours, p.colourKey) : ext[(p.extruder || 1) - 1] || colours.body;
+  plateGroup(plate, index, colors, bed) {
+    const [W, D] = bed, ext = [colors.body, colors.strip, colors.numbers];
+    // Each part in its own color; extruder numbers only for parts built before color keys.
+    const colorOf = p => p.colorKey ? partColor(colors, p.colorKey) : ext[(p.extruder || 1) - 1] || colors.body;
     const g = new THREE.Group(); g.userData.plate = index;
     // See-through beds, so parts on other plates and from below stay visible.
     const bedMat = new THREE.MeshStandardMaterial({ color: css('--bed', '#3a4049'), roughness: 0.95, transparent: true, opacity: 0.45, depthWrite: false });
@@ -162,12 +162,12 @@ export class Viewer {
     grid.rotation.x = Math.PI / 2; grid.position.set(W / 2, D / 2, 0.02); g.add(grid);
     const corner = new THREE.Mesh(new THREE.BoxGeometry(18, 28, 0.3), new THREE.MeshBasicMaterial({ color: 0xd9534f, transparent: true, opacity: 0.6 }));
     corner.position.set(9, 14, 0.15); g.add(corner);
-    if (plate.multiColour && plate.tower) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(35, 45, 20), new THREE.MeshStandardMaterial({ color: colours.strip, transparent: true, opacity: 0.25 }));
+    if (plate.multiColor && plate.tower) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(35, 45, 20), new THREE.MeshStandardMaterial({ color: colors.strip, transparent: true, opacity: 0.25 }));
       t.position.set(plate.tower[0] + 17.5, plate.tower[1] + 22.5, 10); g.add(t);
     }
     for (const e of plate.entries) for (const p of e.parts) {
-      const o = this.meshObject(p.mesh, colourOf(p));
+      const o = this.meshObject(p.mesh, colorOf(p));
       o.position.set(e.x, e.y, 0); g.add(o);
     }
     return g;
@@ -175,14 +175,14 @@ export class Viewer {
 
   // Every plate in Bambu Studio's grid, a number and name in front of each. Returns a thumbnail for each plate.
   // all: Home and double-click fit the whole grid rather than the selected plate.
-  showPlates(plates, colours, selected = 0, bed = [256, 256], all = false) {
+  showPlates(plates, colors, selected = 0, bed = [256, 256], all = false) {
     const keep = this.enter('plates');
     this.clear();
     const [W, D] = bed, cols = columns(plates.length) || 1, stride = [W * 1.2, D * 1.2];
     const thumbs = [];
     const tr = thumbRenderer();
     this.plates = plates.map((plate, i) => {
-      const g = this.plateGroup(plate, i, colours, bed);
+      const g = this.plateGroup(plate, i, colors, bed);
       thumbs.push(tr.render(g, bed));
       const col = i % cols, row = Math.floor(i / cols);
       g.position.set(col * stride[0], -row * stride[1], 0);
@@ -229,9 +229,9 @@ export class Viewer {
 }
 
 // The selected plate's highlight: a border just outside the bed, so it never covers the plate.
-function frameRing(W, D, colour) {
+function frameRing(W, D, color) {
   const g = new THREE.Group(); g.name = 'ring';
-  const m = new THREE.MeshBasicMaterial({ color: colour }), b = 4, t = 1.2;
+  const m = new THREE.MeshBasicMaterial({ color: color }), b = 4, t = 1.2;
   for (const [w, d, x, y] of [[W + 2 * b, b, W / 2, -b / 2], [W + 2 * b, b, W / 2, D + b / 2], [b, D, -b / 2, D / 2], [b, D, W + b / 2, D / 2]]) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(w, d, t), m); bar.position.set(x, y, -0.55); g.add(bar);
   }

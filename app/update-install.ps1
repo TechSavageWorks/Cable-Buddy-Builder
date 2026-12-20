@@ -136,7 +136,7 @@ try {
   Log 'Payload identity, digest and target-volume staging verified'
   Write-Json (Join-Path $job.storage ('ready-'+$job.id+'.json')) @{id=$job.id;helperPid=$PID}
   for($i=0;$i -lt 120;$i++){
-    if(Test-Path -LiteralPath (Join-Path $job.storage ('abort-'+$job.id))){throw 'Update preparation cancelled'}
+    if(Test-Path -LiteralPath (Join-Path $job.storage ('abort-'+$job.id))){throw 'Update preparation canceled'}
     if(-not (Get-Process -Id $job.parentPid -ErrorAction SilentlyContinue)){$parentExited=$true;break}
     Start-Sleep -Seconds 1
   }

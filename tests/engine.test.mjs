@@ -332,7 +332,7 @@ test('blank strips print without numbered strips', async () => {
   assert.deepEqual(stripPlan(normalizeConfig({ strips: { enabled: false } })), [], 'nothing when no blanks are asked for');
 });
 
-test('the key snap bump catches by a light click: past the key play, but far less than the bump that had to be pressed in', async () => {
+test('the key snap bump slides down free and clicks over a short lip at the bottom', async () => {
   const w = await loadManifold();
   const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
   const parts = async KeyBump => {
@@ -344,21 +344,22 @@ test('the key snap bump catches by a light click: past the key play, but far les
   // How far the strip can move out before the dovetail catches, with no bump.
   const [m0, s0] = await parts(0);
   const play = first(o => m0.intersect(s0.translate([0, o, 0])).volume() > 0.01);
-  // How much of a bump the slope takes: a 0.35 bump, lifted 3 mm, passes once the strip moves this far out.
+  // How much of a bump the slope takes: a 0.35 bump, on the lip (lifted 1.5 mm), passes once the strip moves this far out.
   const [m1, s1] = await parts(0.35);
-  const take = 0.35 - first(o => m1.intersect(s1.translate([0, o, 3])).volume() < 0.01);
+  const take = 0.35 - first(o => m1.intersect(s1.translate([0, o, 1.5])).volume() < 0.01);
   const catchBy = d => d - take - play;
   const def = DEFAULTS.KeyBump;
   assert(play > 0.2 && play < 0.35, 'key play ' + play);
-  assert(catchBy(0.35) < 0, 'the old 0.35 bump never caught: ' + catchBy(0.35));
-  assert(catchBy(def) > 0.15 && catchBy(def) < 0.3, 'the default catches by ' + catchBy(def));
-  assert(catchBy(def) < catchBy(1.05) / 2, 'less than half the 1.05 bump that had to be pressed in');
-  // Seated, the bump reaches into its groove; moved out the full play it still rides on the channel back.
-  const [mod, strip] = await parts(def);
-  assert(mod.intersect(strip.translate([0, 0, 2])).volume() > 0.01, 'pulled up 2 mm, the bump catches');
-  assert(mod.intersect(strip.translate([0, play - 0.02, 3])).volume() > 0.01, 'lifted 3 mm the bump has to be pushed past');
-  // Above the key channel the strip slides freely.
-  assert(mod.intersect(strip.translate([0, 0, 12])).volume() < 0.01, 'lifted clear of the channel, nothing hits');
+  assert(catchBy(0.35) < 0, 'a 0.35 bump never catches: ' + catchBy(0.35));
+  assert(catchBy(def) > 0.3 && catchBy(def) < 0.55, 'the default catches by ' + catchBy(def));
+  for (const bump of [def, 1.2]) {
+    const [mod, strip] = await parts(bump);
+    // Seated it sits free; pulled up it catches under the lip.
+    assert(mod.intersect(strip).volume() < 0.01, bump + ': seated without touching');
+    assert(mod.intersect(strip.translate([0, 0, 1.5])).volume() > 0.01, bump + ': pulled up 1.5 mm, the bump catches');
+    // Higher up it slides free even pressed out the whole play (it used to rub for 7 mm, so a tall bump jammed).
+    for (let z = Math.ceil(2 + 3 * bump); z <= 12; z += 0.5) assert(mod.intersect(strip.translate([0, play - 0.02, z])).volume() < 0.01, bump + ': rubs at lift ' + z);
+  }
 });
 
 test('the fit test tries the key slide and click', async () => {
@@ -370,8 +371,9 @@ test('the fit test tries the key slide and click', async () => {
   // The fit strips are built in the +x pocket on the +y face (x 15, y 4).
   const placed = strip.translate([15, 0, 0]);
   assert(block.intersect(placed).volume() < 1e-6, 'the fit strip sits in its pocket without touching');
-  assert(block.intersect(placed.translate([0, 0.22, 3])).volume() > 0.01, 'the bump rides on the channel back: it clicks in');
-  assert(block.intersect(placed.translate([0, 0, 2])).volume() > 0.01, 'the bump clicks into its groove');
+  assert(block.intersect(placed.translate([0, 0.22, 1.5])).volume() > 0.01, 'the bump has to pass the lip: it clicks in');
+  for (let z = 4; z <= 8; z += 1) assert(block.intersect(placed.translate([0, 0.22, z])).volume() < 0.01, 'above the lip it slides free at ' + z);
+  assert(block.intersect(placed.translate([0, 0, 1.5])).volume() > 0.01, 'pulled up, it catches under the lip');
 });
 
 // ---------------------------------------------------------------- Assembled view: every printable part
@@ -609,10 +611,10 @@ test('the spare strip slots in the case base fit the thickest strip the settings
   }
   // Without a center key the strip is 2.4 mm (strip and bump) and the original 2.9 mm slots stay.
   assert.deepEqual(stripSlots(derive(clampParams({ KeyCount: 0 })).StripMaxThick), { count: 4, width: 2.9, rib: 1.2, original: true });
-  // With the default key (1.4 + 1.0 + 0.7 = 3.1 mm) three 3.6 mm slots take the band.
+  // With the default key (1.4 + 1.0 + 0.9 = 3.3 mm) three 3.8 mm slots take the band.
   const plan = stripSlots(derive(clampParams({})).StripMaxThick);
   assert.equal(plan.count, 3);
-  assert(Math.abs(plan.width - 3.6) < 1e-9 && plan.rib >= 1.2);
+  assert(Math.abs(plan.width - 3.8) < 1e-9 && plan.rib >= 1.2);
   const { man } = await viewTools();
   for (const lanes of [2, 3, 4, 6]) {
     const r = await buildView({ case: { lanes } }, 'case');
@@ -624,7 +626,7 @@ test('the spare strip slots in the case base fit the thickest strip the settings
       if (Math.min(...ys) > L.band - 0.1 && Math.max(...ys) < L.band + STORE.band + 0.1 && Math.max(...xs) - Math.min(...xs) > 200) holes.push(Math.max(...ys) - Math.min(...ys));
     }
     assert.equal(holes.length, 3, lanes + ': ' + holes);
-    for (const w of holes) assert(Math.abs(w - 3.6) < 0.01, lanes + ': slot ' + w);
+    for (const w of holes) assert(Math.abs(w - 3.8) < 0.01, lanes + ': slot ' + w);
   }
   // The original case comes back unchanged without keys.
   const r0 = await buildView({ params: { KeyCount: 0 }, case: { lanes: 3 } }, 'case');

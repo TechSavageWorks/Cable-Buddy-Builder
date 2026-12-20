@@ -144,11 +144,25 @@ function keyChannel(T, d, xc, yw, s, zc, ztop, groove) {
   let cut = T.prismXY([[xc - hw(-0.5), y(-0.5)], [xc + hw(-0.5), y(-0.5)], [xc + hw(tc), y(tc)], [xc - hw(tc), y(tc)]], zb - 3, ztop - zb + 3);
   const lo = zb + (-1 + bg), hi = zb + (tc + 2 + bg);
   cut = T.k(cut.subtract(T.prismYZ([[y(-1), lo], [y(tc + 2), hi], [y(tc + 2), zb - 5], [y(-1), zb - 5]], xc - 10, 20)));
-  if (groove) {
-    const dd = d.DetentDepth, yc = y(tc);
-    cut = T.union([cut, T.prismYZ([[yc + s * 0.1, zc - (dd + 0.1)], [yc + s * 0.1, zc + dd + 0.1], [yc - s * dd, zc]], xc - d.DetentLength / 2, d.DetentLength)]);
-  }
+  if (groove && d.KeyBump > 0) cut = T.union([cut, ...snapTrack(T, d, xc, y, tc, zc, ztop)]);
   return cut;
+}
+// The track the middle key's snap bump runs in. The bump stands out past the key play, so on a plain channel
+// back it rubbed the whole way down and the strip either jammed (a tall bump) or did not catch (a short one;
+// owner's prints). The channel back is cut away behind the bump's path so it slides down free, leaving one short
+// catch: a lip just above the seated bump, with a long gentle ramp on top to push past and a 45 degree face
+// under it that holds the strip down. The lip stands at the old channel back, so the click is as before.
+export const SNAP_TRACK = Object.freeze({ clear: 0.25, lipFlat: 0.8, ramp: 2.5 });
+function snapTrack(T, d, xc, y, tc, zc, ztop) {
+  const c = SNAP_TRACK.clear, bh = d.KeyBump, kb = d.KeyDepth - d.StripBackGap;   // kb: the key back, behind the wall
+  const tr = kb + bh + c, t0 = tc - 0.1, len = d.BumpLength + 2 * 0.3, x0 = xc - len / 2;
+  const P = pts => T.prismYZ(pts.map(([t, z]) => [y(t), z]), x0, len);
+  // The seat: 45 degree faces round the bump's own 45 degree faces, c clear.
+  const lo = zc - 0.1, hi = zc + 0.1, lipLo = hi + (tr - t0), lipHi = lipLo + SNAP_TRACK.lipFlat;
+  return [
+    P([[t0, lo - (tr - t0)], [tr, lo], [tr, hi], [t0, lipLo]]),
+    P([[t0, lipHi], [tr, lipHi + SNAP_TRACK.ramp * (tr - t0)], [tr, ztop + 1], [t0, ztop + 1]]),
+  ];
 }
 
 // ---------------------------------------------------------------- strips (CableBuddy_Strips.py)

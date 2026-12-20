@@ -62,8 +62,10 @@ export const SLIDE = Object.freeze({ min: 0, max: 40, default: 0 });
 // ends: how far the parts on each end are slid off their joints, in mm. Every joint runs along z: a part on the
 // tongue end (F) comes off towards the back (-z), a part on the slot end (M) towards the port face (+z).
 export const ENDS = Object.freeze({ min: 0, max: 30, default: 0 });
-// clasp: how far the clasps are swung open, in degrees (0 snapped shut). A clasp must be open for the lid to open.
-export const CLASP = Object.freeze({ min: 0, max: 180, default: 0, free: 45, open: 135 });
+// clasp: how far the clasps are swung open, in degrees (0 snapped shut). A clasp must be open for the lid to open,
+// so the clasps follow the lid: the Lid slider first swings them open with the lid shut, then opens the lid
+// (owner request: no separate clasp slider). unlatch: how much of the slider's travel the clasps take.
+export const CLASP = Object.freeze({ min: 0, max: 135, default: 0, open: 135, unlatch: 20 });
 export const END_DIRECTION = Object.freeze({ tongue: -1, slot: 1 });
 export const DEFAULT_ASSEMBLY = Object.freeze({ main: 'module', tongue: 'loopF', slot: 'loopM', view: 'chain', lid: LID.default, out: SLIDE.default, ends: ENDS.default, clasp: CLASP.default });
 
@@ -114,7 +116,14 @@ export function claspMatrices(baseBounds, lidBounds, locks, open, angle) {
   return unitPositions(locks).map(x => multiply(lidNow, multiply(swing, multiply(translate(x, by, bz), multiply(rotateX(-90), translate(0, -CLASP_FIT.pin, -CLASP_FIT.mid))))));
 }
 // The clasp angle drawn: a lid that is open has its clasps open.
-export const claspAngle = a => a.lid > 0 && a.clasp < CLASP.free ? CLASP.open : a.clasp;
+export const claspAngle = a => a.lid > 0 ? CLASP.open : a.clasp;
+// The Lid slider runs from 0 (shut, clasps snapped) through CLASP.unlatch (clasps open, lid still shut) to
+// CLASP.unlatch + LID.max (laid flat). lidSlider gives the slider position for a lid and clasp; lidFromSlider the reverse.
+export const lidSlider = a => a.lid > 0 ? CLASP.unlatch + a.lid : Math.round(claspAngle(a) * CLASP.unlatch / CLASP.open);
+export function lidFromSlider(t) {
+  const v = Math.min(CLASP.unlatch + LID.max, Math.max(0, Math.round(Number(t) || 0)));
+  return v > CLASP.unlatch ? { lid: v - CLASP.unlatch, clasp: CLASP.open } : { lid: 0, clasp: Math.round(v * CLASP.open / CLASP.unlatch) };
+}
 
 // Parts laid in a row along x in front of the case (low y), each centered on its own bounds, a gap apart.
 export function rowBeside(bounds, frontY, gap = 8) {

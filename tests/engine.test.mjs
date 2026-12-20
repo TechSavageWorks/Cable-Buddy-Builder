@@ -506,7 +506,15 @@ test('the clasps hinge on the lid and snap shut over the base pins at every case
   // The lid cannot open on shut clasps: an open lid shows its clasps open.
   assert.equal(claspAngle(normalizeAssembly({ lid: 90, clasp: 0 })), CLASP.open);
   assert.equal(claspAngle(normalizeAssembly({ lid: 0, clasp: 0 })), 0);
-  assert.equal(claspAngle(normalizeAssembly({ lid: 90, clasp: 160 })), 160);
+  assert.equal(claspAngle(normalizeAssembly({ lid: 0, clasp: 160 })), CLASP.open, 'old settings past open are capped');
+  // One Lid slider drives both: the clasps swing open with the lid shut, then the lid opens with them open.
+  const { lidSlider, lidFromSlider } = await import('../app/engine/assembly.mjs');
+  assert.deepEqual(lidFromSlider(0), { lid: 0, clasp: 0 });
+  assert.deepEqual(lidFromSlider(CLASP.unlatch / 2), { lid: 0, clasp: Math.round(CLASP.open / 2) });
+  assert.deepEqual(lidFromSlider(CLASP.unlatch), { lid: 0, clasp: CLASP.open });
+  assert.deepEqual(lidFromSlider(CLASP.unlatch + 1), { lid: 1, clasp: CLASP.open });
+  assert.deepEqual(lidFromSlider(999), { lid: 180, clasp: CLASP.open });
+  for (let t = 0; t <= CLASP.unlatch + 180; t++) assert.equal(lidSlider(normalizeAssembly(lidFromSlider(t))), t, 'slider ' + t + ' round trips');
 });
 
 test('colors: parts follow their group until set, groups follow Modules and caps, old settings still load', async () => {

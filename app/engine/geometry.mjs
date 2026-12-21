@@ -103,7 +103,6 @@ function moduleCuts(T, d) {
       d.PocketFloor + (F.BACK_Z - F.SLOT_Z0) + 0.1));
     const dd = d.DetentDepth, keys = keyOffsets(d), center = keys.includes(0), snap = lockOf(d) === 'snap';
     if (hasLatch(d) && center) cuts.push(latchCuts(T, d, F.CX, yb, s, F.ZC, zf));
-    if (hasClip(d)) for (const e of [1, -1]) cuts.push(clipCuts(T, d, clipFrame(d, F.CX + e * L / 2, yb, e, s), F.ZC, zf));
     if (!center && snap) cuts.push(T.prismYZ([[yb + s * 0.1, F.ZC - (dd + 0.1)], [yb + s * 0.1, F.ZC + dd + 0.1], [yb - s * dd, F.ZC]],
       F.CX - d.DetentLength / 2, d.DetentLength));
     for (const k of keys) cuts.push(keyChannel(T, d, F.CX + k * F.PITCH, yb, s, F.ZC, zf + F.POCKET_CUT, k === 0 && snap));
@@ -171,11 +170,10 @@ function snapTrack(T, d, xc, y, tc, zc, ztop) {
 // ---------------------------------------------------------------- strip locks
 // How a strip is held down in its pocket (StripLock): 0 the snap bump (on the middle key, or on the strip back
 // without one), 1 a wedge seat, 2 a spring latch. Owner asked for the last two as choices beside the snap.
-export const LOCKS = ['snap', 'wedge', 'hook', 'clip'];
+export const LOCKS = ['snap', 'wedge', 'hook'];
 export const lockOf = d => LOCKS[Math.round(d.StripLock ?? 0)] || 'snap';
 export const hasWedge = d => Math.round(d.StripLock ?? 0) === 1;
 export const hasLatch = d => Math.round(d.StripLock ?? 0) === 2;
-export const hasClip = d => Math.round(d.StripLock ?? 0) === 3;
 
 // Wedge seat, after the module ends: the end joint slides to a stop and a wedge at the bottom pulls it tight, so it
 // holds by friction. Here the pocket's dovetail ends close in over the last WedgeLength above the floor, from the
@@ -207,13 +205,15 @@ function moduleWedges(T, d) {
   return T.union(out);
 }
 
-// Spring latch (owner: the same bridge spring as the Dovetail clip, but centered, in the dovetail the center key
-// slides down, so the dovetail holds the strip in and the spring in it holds the strip down). The back of the center
-// key channel is a thin bridge, freed by a slit down each side and a gap behind it and joined to the wall at the top
+// Spring latch (owner: a bridge spring, centered, in the dovetail the center key slides down, so the dovetail
+// holds the strip in and the spring in it holds the strip down). The back of the center key channel is a thin bridge, freed by a slit down each side and a gap behind it and joined to the wall at the top
 // and the bottom. A ridge across its middle, at the strip's mid-height, clicks into a notch in the key back, so a
 // strip turned over or end for end fits the same. Behind the middle wall the module is hollow from about 8 mm below
 // the strip middle, which sets how long the bridge can be while it stays centered on the ridge.
-export const LATCH = Object.freeze({ beam: 0.45, width: 2.5, slit: 0.4, spare: 0.2, clear: 0.15, flat: 0.4, slope: 1.5, base: 4.0, roof: 0.8 });
+// Printing (owner: the old dovetail clip, with 0.4 mm slits, did not print well): the slits are 0.6 and the gap behind the
+// bridge is at least 0.6 (LatchCatch + spare), one and a half lines of a 0.4 nozzle, so the slicer keeps them open.
+// The bridge itself is one 0.45 line.
+export const LATCH = Object.freeze({ beam: 0.45, width: 2.5, slit: 0.6, spare: 0.52, clear: 0.15, flat: 0.4, slope: 1.5, base: 4.0, roof: 0.8 });
 // The latch in the channel of the center key at xc in a pocket wall at yw (s +1: the pocket opens to +y).
 // t runs behind the wall; the key back is at KeyDepth - StripBackGap, the channel back KeyGap behind it.
 function latchDims(d, zc, zf) {
@@ -255,57 +255,6 @@ function footChamfers(T, c, cx, half, yf, z0, h) {
   return T.union([T.prismXY(r, z0 - 1, h + 2), T.prismXY(l, z0 - 1, h + 2)]);
 }
 
-// Dovetail clip (owner: the spring belongs in the vertical dovetail end, vertically centered, held at the top and the
-// bottom). In each pocket end wall a thin bridge runs from near the floor to near the top, freed by a slit down each
-// side and a gap behind it, and joined to the wall at both ends. A ridge across its middle, at the strip's mid-height,
-// stands out of the end face; the strip end has a matching notch. The strip end pushes the bridge back as it slides
-// down and the ridge clicks into the notch when it seats. Ridge and notch sit at mid-height, so a strip turned over
-// or end for end fits the same, and every slit and gap is hidden behind the strip end.
-export const CLIP = Object.freeze({ beam: 0.6, spare: 0.15, slit: 0.4, clear: 0.15, flat: 0.4, slope: 1.5, front: 0.9, base: 0.6, roof: 0.8 });
-// A pocket end with its back corner at (x0, yb): f runs along y out of the pocket (s), t into the end wall along x (e),
-// measured from the end face, which leans in by the dovetail slope.
-function clipFrame(d, x0, yb, e, s) {
-  const sl = d.DovetailSlope;
-  return ([f, t, z]) => [x0 + e * (t - sl * f), yb + s * f, z];
-}
-// A prism with a convex (t, z) profile from f0 to f1.
-function clipPrism(T, map, tz, f0, f1) {
-  const pts = [];
-  for (const [t, z] of tz) pts.push(map([f0, t, z]), map([f1, t, z]));
-  return T.k(T.w.Manifold.hull(pts));
-}
-function clipDims(d, zc, zf) {
-  const c = CLIP, hb = d.HookBarb, gx = d.StripGap * d.SlopeK, tip = hb - gx;
-  const half = Math.min(zc - (zf + c.base), zf + 15 - c.roof - zc);
-  return { hb, gx, tip, zb: zc - half, zt: zc + half, back: c.beam + tip + c.spare };
-}
-// The slits and the gap that free the bridge, cut from the end wall.
-function clipCuts(T, d, map, zc, zf) {
-  const c = CLIP, { zb, zt, back } = clipDims(d, zc, zf), g = back - c.beam;
-  return T.union([
-    clipPrism(T, map, [[c.beam, zb], [back, zb - g], [back, zt + g], [c.beam, zt]], -c.slit, c.front + c.slit),
-    clipPrism(T, map, [[-0.2, zb], [back, zb], [back, zt], [-0.2, zt]], -c.slit, 0),
-    clipPrism(T, map, [[-0.1, zb], [back, zb], [back, zt], [-0.1, zt]], c.front, c.front + c.slit),
-  ]);
-}
-// The ridge across the middle of the bridge, standing HookBarb out of the end face.
-function clipRidge(T, d, map, zc) {
-  const c = CLIP, hb = d.HookBarb, k = c.slope, f = c.flat / 2, h = f + k * (hb + 0.05);
-  return clipPrism(T, map, [[0.05, zc - h], [-hb, zc - f], [-hb, zc + f], [0.05, zc + h]], 0.05, c.front - 0.05);
-}
-// The notch in the strip end that the ridge clicks into: the ridge grown by CLIP.clear.
-function clipNotch(T, d, map, zc, gx) {
-  const c = CLIP, hb = d.HookBarb, k = c.slope, f = c.flat / 2 + c.clear, t0 = -gx + 0.3;
-  return clipPrism(T, map, [[t0, zc - f - k * (hb + t0)], [-hb - c.clear, zc - f + k * c.clear], [-hb - c.clear, zc + f - k * c.clear], [t0, zc + f + k * (hb + t0)]],
-    -0.3, c.front + c.clear);
-}
-// Every pocket end of the module: [map, e, s].
-function moduleClipEnds(d) {
-  const L = d.PocketLength, depth = d.PocketDepth, out = [];
-  for (const [surface, s] of F.SURFACES) for (const e of [1, -1]) out.push(clipFrame(d, F.CX + e * L / 2, surface - s * depth, e, s));
-  return out;
-}
-
 // The universal strip, built in the +Y pocket. It fits either side: in the -Y pocket it is turned over.
 // look.turn turns each number clockwise (0, 90, 180 or 270 degrees). look.flip makes a strip that reads
 // the right way from the other side: the numbers run the other way along it and are turned half round.
@@ -319,10 +268,6 @@ async function strip(T, d, labels, font, look = {}) {
   const snap = lockOf(d) === 'snap';
   for (const k of keys) body = T.k(body.add(stripKey(T, d, F.CX + k * F.PITCH, yb, F.ZC, k === 0 && snap)));
   if (hasLatch(d) && keys.includes(0)) body = T.k(body.subtract(latchNotch(T, d, F.CX, yb - d.StripBackGap, (z0 + ztop) / 2, z0)));
-  if (hasClip(d)) {
-    const map0 = moduleClipEnds(d).slice(0, 2);   // the +y pocket's two ends
-    body = T.k(body.subtract(T.union(map0.map(map => clipNotch(T, d, map, (z0 + ztop) / 2, d.StripGap * d.SlopeK)))));
-  }
   if (snap && d.BumpHeight > 0 && !keys.includes(0)) {
     const bh = d.BumpHeight;
     const bump = T.prismYZ([[yb + 0.05, F.ZC - (bh + 0.05)], [yb + 0.05, F.ZC + bh + 0.05], [yb - bh, F.ZC]], F.CX - d.BumpLength / 2, d.BumpLength);
@@ -403,12 +348,6 @@ function fitDims(d) {
   return { K, slope, PB_S, PB_BACK, PB_OUT };
 }
 
-// A fit test pocket end, mirrored like the pocket for s -1.
-function fitClipFrame(d, cx, s, e) {
-  const { PB_BACK } = fitDims(d);
-  return clipFrame(d, s * (cx + e * PB_BACK), s * (FIT.YS - d.PocketDepth), s * e, s);
-}
-
 function fitBlock(T, d) {
   const { slope, PB_BACK, PB_OUT } = fitDims(d), { T: th, LB, H, YS, CORNER } = FIT;
   const rr = [], n = 16;
@@ -422,7 +361,6 @@ function fitBlock(T, d) {
     cuts.push(T.box(s * cx - d.PushSlotLength / 2, s * (YS - 0.5) - d.PushSlotWidth / 2, -0.5, d.PushSlotLength, d.PushSlotWidth, floor + 0.6));
     if (keyOffsets(d).length) cuts.push(keyChannel(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor + F.POCKET_CUT, lockOf(d) === 'snap'));
     if (hasLatch(d) && keyOffsets(d).length) cuts.push(latchCuts(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor));
-    if (hasClip(d)) for (const e of [1, -1]) cuts.push(clipCuts(T, d, fitClipFrame(d, cx, s, e), floor + d.StripHeight / 2, floor));
   }
   const leg = depth + F.OVERSHOOT - d.PocketLipFlat, half = PB_BACK - depth * slope;
   for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) {
@@ -444,11 +382,6 @@ function fitBlock(T, d) {
     for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) ridges.push(latchRidge(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor));
     block = T.k(block.add(T.union(ridges)));
   }
-  if (hasClip(d)) {
-    const ridges = [];
-    for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) for (const e of [1, -1]) ridges.push(clipRidge(T, d, fitClipFrame(d, cx, s, e), floor + d.StripHeight / 2));
-    block = T.k(block.add(T.union(ridges)));
-  }
   return block;
 }
 
@@ -460,7 +393,6 @@ async function fitStrip(T, d, gap, font) {
   // The fit test carries one key in the middle with its snap bump, so it tries the key slide and click too.
   if (keyOffsets(d).length) body = T.k(body.add(stripKey(T, d, 0, yb, floor + sh / 2, lockOf(d) === 'snap')));
   if (hasLatch(d) && keyOffsets(d).length) body = T.k(body.subtract(latchNotch(T, d, 0, yb - d.StripBackGap, floor + sh / 2, floor)));
-  if (hasClip(d)) body = T.k(body.subtract(T.union([1, -1].map(e => clipNotch(T, d, fitClipFrame(d, 0, 1, e), floor + sh / 2, gap * K)))));
   if (d.StripLeadIn > 0) {
     const c = d.StripLeadIn;
     body = T.k(body.subtract(T.prismYZ([[yb + c + 1, floor - 1], [yb - 1, floor + c + 1], [yb - 1, floor - 1]], -h - 2, 2 * h + 4)));
@@ -497,7 +429,6 @@ export async function buildParts(wasm, font, params, request) {
       const base = T.k(await baseMesh(wasm, 'module-x12.stl'));
       let mod = T.k(base.subtract(moduleCuts(T, d)));
       if (hasWedge(d)) mod = T.k(mod.add(moduleWedges(T, d)));
-      if (hasClip(d)) mod = T.k(mod.add(T.union(moduleClipEnds(d).map(map => clipRidge(T, d, map, F.ZC)))));
       if (hasLatch(d) && keyOffsets(d).includes(0)) mod = T.k(mod.add(T.union(F.SURFACES.map(([surface, s]) => latchRidge(T, d, F.CX, surface - s * d.PocketDepth, s, F.ZC, F.BACK_Z + d.PocketFloor)))));
       if (request.module) out.module = plain(mod);
       if (request.moduleSupported) out.moduleSupported = plain(T.k(mod.add(tongueSupport(T, d.TongueSupportWall))));

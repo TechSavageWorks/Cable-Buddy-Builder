@@ -703,7 +703,7 @@ test('the lid text: the original lettering by default, any text engraved, in 2 c
   assert.equal(lid.multiColor, true);
 });
 
-test('strip locks: the wedge seat grips only at the floor, the spring latch clicks in the center key channel, the dovetail clip clicks in the pocket ends, all work flipped, and none but the key snap has the snap', async () => {
+test('strip locks: the wedge seat grips only at the floor, the spring latch clicks in the center key channel, all work flipped, and none but the key snap has the snap', async () => {
   const w = await loadManifold();
   const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
   const parts = async params => {
@@ -731,25 +731,6 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
   const flip = st => { const b = st.boundingBox(), cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2;
     return st.translate([-cx, 0, -cz]).rotate([0, 180, 0]).translate([cx, 0, cz]); };
   for (const z of [0, 1, 2, 3]) assert(Math.abs(hit(hk.mod, flip(hk.strip), z) - hit(hk.mod, hk.strip, z)) < 0.05, 'latch: flipped strip the same at lift ' + z);
-  // Dovetail clip: a bridge in each pocket end, held at the top and the bottom, with a ridge at mid-height that
-  // clicks into a notch in the strip end. Seated free, rubbing while the strip end rides over the ridge, free above.
-  const clip = await parts({ StripLock: 3 });
-  assert(hit(clip.mod, clip.strip, 0) < 0.005, 'clip: seated without touching');
-  for (let z = 1; z <= 6.5; z += 0.5) assert(hit(clip.mod, clip.strip, z) > 0.1, 'clip: the ridge rides the strip end at lift ' + z);
-  for (let z = 8; z <= 16; z += 1) assert(hit(clip.mod, clip.strip, z) < 0.005, 'clip: free at lift ' + z);
-  for (const z of [0, 1, 4]) assert(Math.abs(hit(clip.mod, flip(clip.strip), z) - hit(clip.mod, clip.strip, z)) < 0.05, 'clip: flipped the same at lift ' + z);
-  assert(hit(clip.block, clip.fit, 0) < 0.005 && hit(clip.block, clip.fit, 2) > 0.1, 'the fit test has the clip');
-  assert.equal(clip.mod.genus(), 1 + 4, 'one loop per bridge, held at both ends');
-  assert.equal(clip.strip.genus(), 0, 'the notches do not cut through the strip');
-  // The bridge is free behind and beside, and the wall behind its gap stays whole (probed at the +x end of the +y pocket).
-  const cprobe = (x, y, z) => clip.mod.intersect(w.Manifold.cube([0.1, 0.1, 0.1], true).translate([x, y, z])).volume() > 0.0009;
-  const fx = y => 214.83 + 104.64 / 2 - 0.7 * (y - 10.9);   // the end face, from the pocket back at y 10.9
-  assert(cprobe(fx(11.4) + 0.3, 11.4, -8), 'the bridge');
-  assert(!cprobe(fx(11.4) + 0.85, 11.4, -8), 'the gap behind the bridge');
-  assert(cprobe(fx(11.4) + 1.5, 11.4, -8), 'solid wall behind the gap');
-  assert(!cprobe(fx(10.7) + 0.3, 10.7, -8) && !cprobe(fx(12.0) + 0.3, 12.0, -8), 'a slit down each side');
-  assert(cprobe(fx(11.4) + 0.85, 11.4, -11.8) && cprobe(fx(11.4) + 0.85, 11.4, 2.7), 'held at the bottom and the top');
-  assert(cprobe(fx(11.4) - 0.3, 11.4, -4.55) && !cprobe(fx(11.4) - 0.3, 11.4, -7), 'the ridge stands out at mid-height only');
   assert(hit(hk.block, hk.fit, 0) < 0.005 && hit(hk.block, hk.fit, 1) > 0.1, 'the fit test has the same latch');
   // The strip face stays whole: the strip only loses the notch in its key back.
   const plain = await parts({ StripLock: 1 });
@@ -762,8 +743,9 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
   const CX = 214.83;
   assert(probe(CX, 9.6, -6), 'the bridge');
   assert(!probe(CX, 9.25, -6), 'the gap behind the bridge');
-  assert(probe(CX, 8.7, -6), 'solid wall behind the gap');
-  assert(!probe(CX - 1.45, 9.6, -6) && !probe(CX + 1.45, 9.6, -6), 'a slit down each side');
+  assert(!probe(CX, 8.9, -6), 'the gap is at least 0.6 deep, so it prints open');
+  assert(probe(CX, 8.5, -6), 'solid wall behind the gap');
+  assert(!probe(CX - 1.45, 9.6, -6) && !probe(CX + 1.45, 9.6, -6) && !probe(CX + 1.75, 9.6, -6), 'a 0.6 slit down each side');
   assert(probe(CX, 9.25, 0) && probe(CX, 9.25, -8.5), 'held at the top and the bottom, closed above the hollow under the middle wall');
   assert(probe(CX, 10.0, -4.55) && !probe(CX, 10.0, -6), 'the ridge stands out at mid-height only');
   // Without a center key there is no channel to hold the latch: the settings check says so.
@@ -774,7 +756,8 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
   const { derive, clampParams } = await import('../app/engine/params.mjs');
   assert.equal(derive(clampParams({ StripLock: 1 })).StripMaxThick, 1.4 + 1.0);
   assert.equal(derive(clampParams({ StripLock: 2 })).StripMaxThick, 1.4 + 1.0, 'latch: the key, no bump');
-  assert.equal(derive(clampParams({ StripLock: 3, KeyCount: 0 })).StripMaxThick, 1.4, 'clip: the strip only loses its notches');
+  // The dovetail clip (lock 3, 0.1.28 to 0.1.29) is gone: saved settings with it get the spring latch.
+  assert.equal(clampParams({ StripLock: 3 }).StripLock, 2);
   // Old settings have no StripLock and keep the key snap.
   assert.equal(clampParams({}).StripLock, 0);
 });

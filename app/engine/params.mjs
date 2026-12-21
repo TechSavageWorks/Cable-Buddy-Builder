@@ -42,16 +42,14 @@ export const PARAMS = [
   { key: 'KeyBump', group: 'key', label: 'Key snap height', def: 0.90, min: 0.00, max: 1.20, step: 0.05,
     help: 'How far the snap bump stands out from the back of the middle key. The channel is cut away behind the bump, so it slides down free and only clicks over a short lip at the bottom. The key lets the strip move out about 0.3 mm and the bump slope takes about 0.2 mm, so below 0.5 it never catches. 0.90 catches by about 0.4 mm, a firm click; taller holds harder but takes a harder push over the lip. 0 leaves the bump off.' },
 
-  { key: 'StripLock', group: 'lock', label: 'Lock', unit: '', def: 0, min: 0, max: 3, step: 1, choices: ['Key snap', 'Wedge seat', 'Spring latch', 'Dovetail clip'],
-    help: 'Key snap: a bump on the middle key (or on the strip back without keys) clicks over a lip near the bottom of the pocket. Wedge seat: like the module ends, the strip slides in free and the pocket ends close in over the last few millimeters, so it wedges tight on the floor and holds by friction. Spring latch: the center dovetail key holds the strip in, and the back of its channel is a spring bridge, held at the top and the bottom, whose ridge clicks into a notch in the key at mid-height. Needs a center key (Keys per strip 1 or 3). Lift the strip by its top or push it up from the slot underneath. Dovetail clip: the spring is built into the dovetail ends of the pocket: a thin bridge held at the top and the bottom, with a ridge across its middle that clicks into a notch in each strip end. Every lock works with the strip either way up and in either pocket.' },
+  { key: 'StripLock', group: 'lock', label: 'Lock', unit: '', def: 0, min: 0, max: 2, step: 1, choices: ['Key snap', 'Wedge seat', 'Spring latch'],
+    help: 'Key snap: a bump on the middle key (or on the strip back without keys) clicks over a lip near the bottom of the pocket. Wedge seat: like the module ends, the strip slides in free and the pocket ends close in over the last few millimeters, so it wedges tight on the floor and holds by friction. Spring latch: the center dovetail key holds the strip in, and the back of its channel is a spring bridge, held at the top and the bottom, whose ridge clicks into a notch in the key at mid-height. Needs a center key (Keys per strip 1 or 3). Lift the strip by its top or push it up from the slot underneath. Every lock works with the strip either way up and in either pocket.' },
   { key: 'WedgeLength', group: 'lock', label: 'Wedge length', def: 3.0, min: 1.0, max: 6.0, step: 0.5, lock: 1,
     help: 'How far above the pocket floor the dovetail ends start to close in. Longer is a gentler wedge.' },
   { key: 'WedgeGrip', group: 'lock', label: 'Wedge grip', def: 0.15, min: 0.00, max: 0.30, step: 0.01, lock: 1,
     help: 'How far each pocket end presses into the strip end at the floor. More holds harder and takes a harder push.' },
   { key: 'LatchCatch', group: 'lock', label: 'Latch catch', def: 0.12, min: 0.08, max: 0.30, step: 0.01, lock: 2,
     help: 'How far the ridge on the spring bridge reaches into the notch in the center key. More holds harder, but the short bridge must bend further, so go up in small steps.' },
-  { key: 'HookBarb', group: 'lock', label: 'Clip ridge height', def: 0.50, min: 0.30, max: 0.80, step: 0.05, lock: 3,
-    help: 'How far the ridge stands out of the pocket end. Taller holds harder but bends the bridge in the module further.' },
 
   { key: 'BumpClear', group: 'snap', label: 'Snap bump clearance', def: 0.20, min: 0.00, max: 0.60, step: 0.05,
     help: 'Clearance between the snap bump and the tip of the groove. Smaller gives a firmer click.' },

@@ -42,17 +42,17 @@ export const PARAMS = [
   { key: 'KeyBump', group: 'key', label: 'Key snap height', def: 0.90, min: 0.00, max: 1.20, step: 0.05,
     help: 'How far the snap bump stands out from the back of the middle key. The channel is cut away behind the bump, so it slides down free and only clicks over a short lip at the bottom. The key lets the strip move out about 0.3 mm and the bump slope takes about 0.2 mm, so below 0.5 it never catches. 0.90 catches by about 0.4 mm, a firm click; taller holds harder but takes a harder push over the lip. 0 leaves the bump off.' },
 
-  { key: 'StripLock', group: 'lock', label: 'Lock', unit: '', def: 0, min: 0, max: 2, step: 1, choices: ['Key snap', 'Wedge seat', 'Spring latch'],
-    help: 'Key snap: a bump on the middle key (or on the strip back without keys) clicks over a lip near the bottom of the pocket. Wedge seat: like the module ends, the strip slides in free and the pocket ends close in over the last few millimeters, so it wedges tight on the floor and holds by friction. Spring latch: a plain bump on the strip back clicks into a notch in a springy finger of the pocket wall, hidden inside the module; the strip face stays whole. Lift the strip by its top or push it up from the slot underneath.' },
-  { key: 'WedgeLength', group: 'lock', label: 'Wedge length', def: 3.0, min: 1.0, max: 6.0, step: 0.5, lock: 1,
+  { key: 'StripLock', group: 'lock', label: 'Lock', unit: '', def: 0, min: 0, max: 3, step: 1, choices: ['Key snap', 'Wedge seat', 'Spring latch', 'Wedge and latch'],
+    help: 'Key snap: a bump on the middle key (or on the strip back without keys) clicks over a lip near the bottom of the pocket. Wedge seat: like the module ends, the strip slides in free and the pocket ends close in over the last few millimeters, so it wedges tight on the floor and holds by friction. Spring latch: a plain bump on the strip back clicks into a notch in a springy finger of the pocket wall, hidden inside the module; the strip face stays whole. Lift the strip by its top or push it up from the slot underneath. Wedge and latch: both, the wedge to stop rattle at the floor and the latch to click it down. Every lock works with the strip either way up and in either pocket.' },
+  { key: 'WedgeLength', group: 'lock', label: 'Wedge length', def: 3.0, min: 1.0, max: 6.0, step: 0.5, lock: [1, 3],
     help: 'How far above the pocket floor the dovetail ends start to close in. Longer is a gentler wedge.' },
-  { key: 'WedgeGrip', group: 'lock', label: 'Wedge grip', def: 0.15, min: 0.00, max: 0.30, step: 0.01, lock: 1,
+  { key: 'WedgeGrip', group: 'lock', label: 'Wedge grip', def: 0.15, min: 0.00, max: 0.30, step: 0.01, lock: [1, 3],
     help: 'How far each pocket end presses into the strip end at the floor. More holds harder and takes a harder push.' },
-  { key: 'HookBarb', group: 'lock', label: 'Latch bump height', def: 0.50, min: 0.30, max: 0.80, step: 0.05, lock: 2,
+  { key: 'HookBarb', group: 'lock', label: 'Latch bump height', def: 0.50, min: 0.30, max: 0.80, step: 0.05, lock: [2, 3],
     help: 'How far the bump stands out from the back of the strip. Taller holds harder but bends the finger in the module further.' },
-  { key: 'HookLength', group: 'lock', label: 'Latch finger length', def: 10.0, min: 6.0, max: 11.0, step: 0.5, lock: 2,
+  { key: 'HookLength', group: 'lock', label: 'Latch finger length', def: 6.0, min: 4.0, max: 7.0, step: 0.5, lock: [2, 3],
     help: 'Length of the springy finger in the pocket wall. Longer bends more easily.' },
-  { key: 'HookWidth', group: 'lock', label: 'Latch width', def: 4.0, min: 3.0, max: 6.0, step: 0.5, lock: 2,
+  { key: 'HookWidth', group: 'lock', label: 'Latch width', def: 4.0, min: 3.0, max: 6.0, step: 0.5, lock: [2, 3],
     help: 'Width of the bump and of the finger it clicks into.' },
 
   { key: 'BumpClear', group: 'snap', label: 'Snap bump clearance', def: 0.20, min: 0.00, max: 0.60, step: 0.05,
@@ -121,7 +121,7 @@ export function derive(p) {
   const lock = Math.round(p.StripLock ?? 0), snap = lock === 0;
   const keyOut = keys > 0 ? p.KeyDepth + (center && snap ? Math.max(0, p.KeyBump) : 0) : 0;
   const bumpOut = snap && !center && d.BumpHeight > 0 ? d.BumpHeight : 0;
-  const hookOut = lock === 2 ? p.HookBarb : 0;
+  const hookOut = lock === 2 || lock === 3 ? p.HookBarb : 0;
   d.StripMaxThick = p.StripThick + Math.max(keyOut, bumpOut, hookOut);
   return d;
 }

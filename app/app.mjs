@@ -370,7 +370,7 @@ function render() {
       row.querySelector('input[type=range]').value = v;
       // Settings for one lock rest while another is picked; the key snap height and the snap group go with Key snap.
       const lock = Math.round(config.params.StripLock ?? 0);
-      const idle = (prm.lock !== undefined && prm.lock !== lock) || ((prm.key === 'KeyBump' || prm.group === 'snap') && lock !== 0);
+      const idle = (prm.lock !== undefined && ![].concat(prm.lock).includes(lock)) || ((prm.key === 'KeyBump' || prm.group === 'snap') && lock !== 0);
       row.classList.toggle('idle', idle);
       for (const el of row.querySelectorAll('input, button.reset')) el.disabled = idle;
     }

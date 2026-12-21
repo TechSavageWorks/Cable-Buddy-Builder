@@ -703,7 +703,7 @@ test('the lid text: the original lettering by default, any text engraved, in 2 c
   assert.equal(lid.multiColor, true);
 });
 
-test('strip locks: the wedge seat grips only at the floor, the spring latch clicks into a hidden finger, and both leave the key snap off', async () => {
+test('strip locks: the wedge seat grips only at the floor, the spring latch clicks into a hidden finger, both work flipped, and none but the key snap has the snap', async () => {
   const w = await loadManifold();
   const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
   const parts = async params => {
@@ -725,7 +725,17 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
   const hk = await parts({ StripLock: 2 });
   assert(hit(hk.mod, hk.strip, 0) < 0.005, 'latch: seated without touching');
   assert(hit(hk.mod, hk.strip, 1) > 0.5, 'latch: pulled up 1 mm the bump catches on the finger');
-  for (let z = 3.5; z <= 16; z += 0.5) assert(hit(hk.mod, hk.strip, z) < 0.005, 'latch: free at lift ' + z);
+  for (let z = 3; z <= 16; z += 0.5) assert(hit(hk.mod, hk.strip, z) < 0.005, 'latch: free at lift ' + z);
+  // Strips turn over end for end (owner): flipped, every lock acts the same, since the bump sits at mid-height.
+  const flip = st => { const b = st.boundingBox(), cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2;
+    return st.translate([-cx, 0, -cz]).rotate([0, 180, 0]).translate([cx, 0, cz]); };
+  for (const z of [0, 1, 2, 3]) assert(Math.abs(hit(hk.mod, flip(hk.strip), z) - hit(hk.mod, hk.strip, z)) < 0.05, 'latch: flipped strip the same at lift ' + z);
+  // Wedge and latch: the wedge grips at the floor and the latch catches above it.
+  const both = await parts({ StripLock: 3 });
+  assert(hit(both.mod, both.strip, 0) > 0.01 && hit(both.mod, both.strip, 1) > 0.5, 'wedge and latch: gripped seated, caught lifted');
+  for (let z = 3; z <= 16; z += 1) assert(hit(both.mod, both.strip, z) < 0.005, 'wedge and latch: free at lift ' + z);
+  for (const z of [0, 1]) assert(Math.abs(hit(both.mod, flip(both.strip), z) - hit(both.mod, both.strip, z)) < 0.05, 'wedge and latch: flipped the same at lift ' + z);
+  assert(hit(both.block, both.fit, 0) > 0.01 && hit(both.block, both.fit, 1) > 0.3, 'the fit test has both');
   assert(hit(hk.block, hk.fit, 0) < 0.005 && hit(hk.block, hk.fit, 1) > 0.3, 'the fit test has the same latch');
   // The strip face stays whole (owner: slits through the face were too intrusive): the strip only gains the bumps.
   const plain = await parts({ StripLock: 1 });
@@ -734,14 +744,15 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
   // The finger is free: a gap behind it and over its tip, solid wall behind the gap, rooted below.
   const probe = (y, z) => hk.mod.intersect(w.Manifold.cube([0.4, 0.1, 0.1]).translate([214.83 + 18.25 - 0.2, y, z])).volume() > 0.002;
   const wall = 12.5 - (1.4 + 0.1 + 0.1);   // the +y pocket back
-  assert(probe(wall - 0.3, -5), 'the finger');
+  assert(probe(wall - 0.3, -7), 'the finger');
   assert(!probe(wall - 2.0, -5), 'the gap behind the finger');
   assert(probe(wall - 3.0, -5), 'solid wall behind the gap');
-  assert(probe(wall - 0.3, -11), 'the finger is rooted below');
+  assert(probe(wall - 0.3, -10), 'the finger is rooted below');
   // With either lock the key carries no snap bump, and the case slots follow the thickest strip.
   const { derive, clampParams } = await import('../app/engine/params.mjs');
   assert.equal(derive(clampParams({ StripLock: 1 })).StripMaxThick, 1.4 + 1.0);
   assert(Math.abs(derive(clampParams({ StripLock: 2, KeyCount: 0 })).StripMaxThick - (1.4 + 0.5)) < 1e-9, 'the latch bump');
+  assert(Math.abs(derive(clampParams({ StripLock: 3, KeyCount: 0 })).StripMaxThick - (1.4 + 0.5)) < 1e-9, 'wedge and latch: the latch bump');
   // Old settings have no StripLock and keep the key snap.
   assert.equal(clampParams({}).StripLock, 0);
 });

@@ -200,6 +200,11 @@
           <label class="toggle-pick slider-pick" data-for="lid" title="Drag to open the case: the clasps swing open first, then the lid opens. Drag back to shut the lid and snap the clasps.">Lid <input type="range" id="lidAngle" min="0" max="200" step="1" aria-label="How far the case is open: clasps first, then the lid"><output id="lidText" for="lidAngle"></output></label>
           <label class="toggle-pick slider-pick" data-for="chain" title="Drag to slide the end caps and other end parts off their joints and back on">Ends out <input type="range" id="endsOut" min="0" max="30" step="1" aria-label="How far the end parts are slid off, in mm"><output id="endsText" for="endsOut"></output></label>
           <label class="toggle-pick slider-pick" data-for="slide" title="Drag to slide the strips out of their pockets and back in">Strips out <input type="range" id="slideOut" min="0" max="40" step="1" aria-label="How far the strips are slid out, in mm"><output id="slideText" for="slideOut"></output></label>
+          <label class="toggle-pick" title="Cut the view open to see inside the parts: across the module (X), front to back (Y) or level (Z)">Section <select id="sectionAxis" aria-label="Cross section">
+            <option value="off">Off</option><option value="x">Across (X)</option><option value="y">Front to back (Y)</option><option value="z">Level (Z)</option>
+          </select></label>
+          <label class="toggle-pick slider-pick" id="sectionCutPick" title="Drag to move the cut through the parts">Cut <input type="range" id="sectionCut" min="0" max="100" step="1" aria-label="Where the cut is, in percent across the parts"><output id="sectionText" for="sectionCut"></output></label>
+          <button type="button" class="toggle-chip" id="sectionFlip" aria-pressed="false" title="Keep the other side of the cut">Flip side</button>
         </div>
         <div class="view-hint">Drag to turn. Right-drag to move. Wheel to zoom. Double-click to fit.</div>
         <nav class="plate-strip" id="plateStrip" aria-label="Plates" hidden></nav>

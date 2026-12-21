@@ -55,6 +55,9 @@ export class Viewer {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.localClippingEnabled = true;
+    // Cross section of the Assembled view: one plane cuts every part (see setSection).
+    this.section = { axis: 'off', cut: 50, flip: false }; this.clip = new THREE.Plane(); this.box = new THREE.Box3();
     this.scene = new THREE.Scene(); addLights(this.scene);
     this.camera = new THREE.PerspectiveCamera(35, 1, 1, 50000);
     this.camera.up.set(0, 0, 1);
@@ -170,7 +173,47 @@ export class Viewer {
     }
     // Placed parts keep their own matrix; bring the world matrices up to date so the fit sees where they are.
     this.group.updateMatrixWorld(true);
+    this.box.setFromObject(this.group);
+    this.applySection();
     this.frame(this.group, 0.8, false, keep);
+  }
+
+  // Cross section: axis 'off', 'x', 'y' or 'z'; cut in percent of the shown parts' size along it, taken when the
+  // parts were drawn, so moving a slider does not move the plane. The half nearer the camera when the axis is picked
+  // is cut away, so the cut face looks at you; flip keeps that half instead. Inside a cut part its back faces show in a flat, darker color, so the
+  // cut face reads as solid; an open part shows its own walls the same way.
+  setSection(section) {
+    const axis = section.axis ?? this.section.axis;
+    if (axis !== this.section.axis || this.section.keepHigh === undefined) {
+      const k = 'xyz'.indexOf(axis), mid = this.box.isEmpty() || k < 0 ? 0 : (this.box.min.getComponent(k) + this.box.max.getComponent(k)) / 2;
+      this.place(); this.section.keepHigh = k < 0 ? true : this.camera.position.getComponent(k) < mid;
+    }
+    this.section = { ...this.section, ...section };
+    if (this.mode === 'assembly') this.applySection();
+  }
+  applySection() {
+    const { axis, cut, flip } = this.section, on = axis !== 'off' && !this.box.isEmpty();
+    if (on) {
+      const k = 'xyz'.indexOf(axis), lo = this.box.min.getComponent(k), hi = this.box.max.getComponent(k);
+      const at = lo + (hi - lo) * cut / 100, keepHigh = this.section.keepHigh !== flip;
+      const n = new THREE.Vector3().setComponent(k, keepHigh ? 1 : -1);
+      this.clip.set(n, keepHigh ? -at : at);   // three keeps what lies on the side the normal points to
+    }
+    for (const o of this.group.children) {
+      if (!o.isMesh) continue;
+      let cap = o.children.find(c => c.userData.cap);
+      if (on && !cap) {
+        const color = o.material.color.clone().multiplyScalar(0.55);
+        cap = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, clippingPlanes: [this.clip] }));
+        cap.userData.cap = true; o.add(cap);
+      }
+      if (cap) cap.visible = on;
+      const side = on ? THREE.FrontSide : THREE.DoubleSide;
+      if (o.material.side !== side || !!o.material.clippingPlanes?.length !== on) {
+        o.material.side = side; o.material.clippingPlanes = on ? [this.clip] : null; o.material.needsUpdate = true;
+      }
+    }
+    this.dirty = true;
   }
 
   // The same parts in new places (a slider moved): set each one's matrix. False when the parts differ.

@@ -53,6 +53,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 ### Print
 - **Assembled view** in your colors. **Show** picks what to look at: the module chain, the case, the case hinge test, the strip fit test, every number strip, or any one attachment, so every part that can print can be looked at before it is printed. In the module chain, **Module** picks the RJ45 module, the SFP long module or the SFP and LC long module. **Tongue end** and **Slot end** fit any end cap, long end cap, SFP short part or hanger, or an adapter with a second module beyond it. The **Strips** and **Numbers** chips show or hide the number strips.
 - **Move the parts.** In the case and hinge test, drag **Lid** to open and close the lid on its hinge, or click **Closed** to shut it. In the case, a clasp sits on each lock, hinged on the lid, and **Lid** works them too: dragging it up first swings the clasps open off the base pins, then opens the lid; dragging it back shuts the lid and snaps the clasps. In the module chain, drag **Ends out** to slide the end caps and other end parts off their joints, and **Strips out** to slide the strips out of their pockets; **Strips out** works in the strip fit test too.
+- **Cross section.** Pick **Section** in the Assembled view to cut every part open: **Across (X)**, **Front to back (Y)** or **Level (Z)**. Drag **Cut** to move the cut through the parts, and click **Flip side** to keep the other half. The half nearer you is cut away, and the cut faces show in a darker shade, so you can see how the strips, keys, latches and joints sit inside.
 - **Colors for every part:** a color for each group (modules and caps, strips, numbers, case, attachments, fit test) and, under **Each part**, for each kind of part on its own. Each different color is one filament in the 3MF, with flush volumes worked out for every pair.
 - **Print plates view** with one plate per part group, in neat rows that share one left edge, centered on the bed and clear of the keep-clear corner and the prime tower.
 - **Open in Bambu Studio** opens the project straight in Bambu Studio with no save dialog. The file is kept in `Documents\Cable Buddy Builder`, named after what is in it, and never overwrites an earlier one. If Bambu Studio is not in its usual place, the app asks you to find `bambu-studio.exe` once.
@@ -65,6 +66,12 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <summary><b>Assembled view</b></summary>
 <br>
 <img src="docs/images/assembled.png" alt="A Cable Buddy module with loop end caps and a white number strip reading 1 to 11 in the 3D view, with the Show, Module, Tongue end and Slot end pickers, the Strips and Numbers chips and the Ends out and Strips out sliders above it" width="900">
+</details>
+
+<details>
+<summary><b>Cross section</b></summary>
+<br>
+<img src="docs/images/section.png" alt="The module chain cut open front to back with Section set to Front to back (Y): the half nearer the viewer is cut away and the cut walls show in a darker shade" width="900">
 </details>
 
 <details>
@@ -129,7 +136,7 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 
 ## How to use
 
-- **Assembled** and **Print plates** switch the 3D view. In **Assembled**, **Show** picks any part that can print; drag **Lid** to unclasp and open the case, **Ends out** to slide the end parts off and **Strips out** to slide the strips out. For the module chain, pick the **Module** and what goes on the **Tongue end** and **Slot end** at the top of the view, and use the **Strips** and **Numbers** chips; the view keeps its angle. Double-click to fit a longer chain. In **Print plates**, click a numbered thumbnail, click a plate in the view, or use the arrows beside the plate name. **All plates** shows the whole grid.
+- **Assembled** and **Print plates** switch the 3D view. In **Assembled**, **Show** picks any part that can print; drag **Lid** to unclasp and open the case, **Ends out** to slide the end parts off and **Strips out** to slide the strips out; **Section**, **Cut** and **Flip side** cut the view open. For the module chain, pick the **Module** and what goes on the **Tongue end** and **Slot end** at the top of the view, and use the **Strips** and **Numbers** chips; the view keeps its angle. Double-click to fit a longer chain. In **Print plates**, click a numbered thumbnail, click a plate in the view, or use the arrows beside the plate name. **All plates** shows the whole grid.
 - **Colors** sets one color for each group: Modules and caps, Number strips, Numbers, Case, Attachments and Strip fit test. Case, Attachments and Strip fit test follow Modules and caps until you give them their own. Open **Each part** to color any kind of part on its own, such as the clasps or one attachment; **Reset** puts a part back to its group's color. Each different color becomes one filament slot in Bambu Studio, up to 16.
 - A **2 colors** (or more) badge marks a plate whose parts use more than one filament; it keeps room for a prime tower.
 - The **?** next to a setting explains it. The **?** at the top right opens the built-in guide.

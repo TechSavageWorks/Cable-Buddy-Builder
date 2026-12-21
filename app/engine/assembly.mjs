@@ -66,14 +66,18 @@ export const ENDS = Object.freeze({ min: 0, max: 30, default: 0 });
 // so the clasps follow the lid: the Lid slider first swings them open with the lid shut, then opens the lid
 // (owner request: no separate clasp slider). unlatch: how much of the slider's travel the clasps take.
 export const CLASP = Object.freeze({ min: 0, max: 135, default: 0, open: 135, unlatch: 20 });
+// Cross section (owner request): the Assembled view cut by a plane square to x, y or z, to see inside the parts.
+// cut: where the plane sits, in percent of the shown parts' size along that axis; flip keeps the other side.
+export const SECTION = Object.freeze({ axes: Object.freeze(['off', 'x', 'y', 'z']), min: 0, max: 100, default: 50 });
 export const END_DIRECTION = Object.freeze({ tongue: -1, slot: 1 });
-export const DEFAULT_ASSEMBLY = Object.freeze({ main: 'module', tongue: 'loopF', slot: 'loopM', view: 'chain', lid: LID.default, out: SLIDE.default, ends: ENDS.default, clasp: CLASP.default });
+export const DEFAULT_ASSEMBLY = Object.freeze({ main: 'module', tongue: 'loopF', slot: 'loopM', view: 'chain', lid: LID.default, out: SLIDE.default, ends: ENDS.default, clasp: CLASP.default, section: 'off', cut: SECTION.default, flip: false });
 
 export function normalizeAssembly(a = {}) {
   const pick = (list, v, d) => list.some(x => x.key === v) ? v : d;
   const num = (v, r) => Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(r.max, Math.max(r.min, Math.round(Number(v)))) : r.default;
   return { main: pick(MAIN_PARTS, a?.main, DEFAULT_ASSEMBLY.main), tongue: pick(TONGUE_PARTS, a?.tongue, DEFAULT_ASSEMBLY.tongue), slot: pick(SLOT_PARTS, a?.slot, DEFAULT_ASSEMBLY.slot),
-    view: pick(VIEWS, a?.view, DEFAULT_ASSEMBLY.view), lid: num(a?.lid, LID), out: num(a?.out, SLIDE), ends: num(a?.ends, ENDS), clasp: num(a?.clasp, CLASP) };
+    view: pick(VIEWS, a?.view, DEFAULT_ASSEMBLY.view), lid: num(a?.lid, LID), out: num(a?.out, SLIDE), ends: num(a?.ends, ENDS), clasp: num(a?.clasp, CLASP),
+    section: SECTION.axes.includes(a?.section) ? a.section : 'off', cut: num(a?.cut, SECTION), flip: a?.flip === true };
 }
 
 export const translate = (x, y, z) => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 0, 0, 0, 1];

@@ -397,6 +397,10 @@ test('the Assembled view offers every part that can print, and keeps its choices
   assert.equal(normalizeAssembly({ lid: 'x' }).lid, LID.default);
   // Settings saved before the view picker still load.
   assert.equal(normalizeAssembly({ main: 'none', tongue: 'endCapF', slot: 'loopM' }).view, 'chain');
+  // Cross section: off by default and for settings saved before it; the cut stays within 0 to 100 percent.
+  assert.deepEqual([d.section, d.cut, d.flip], ['off', 50, false]);
+  assert.deepEqual(Object.values((({ section, cut, flip }) => ({ section, cut, flip }))(normalizeAssembly({ section: 'q', cut: 250, flip: 'yes' }))), ['off', 100, false]);
+  assert.deepEqual(Object.values((({ section, cut, flip }) => ({ section, cut, flip }))(normalizeAssembly({ section: 'x', cut: 20.4, flip: true }))), ['x', 20, true]);
 });
 
 test('the case lid closes onto the base and swings clear of it at every size', async () => {

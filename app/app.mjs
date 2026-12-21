@@ -571,6 +571,11 @@ function markToggles() {
   $('endsOut').disabled = assembly.tongue === 'none' && assembly.slot === 'none';
   const canSlide = v.key !== 'chain' || (rj45 && shown.strips);
   $('slideOut').disabled = !canSlide;
+  const cut = assembly.section !== 'off';
+  $('sectionAxis').value = assembly.section;
+  $('sectionCutPick').hidden = !cut; $('sectionFlip').hidden = !cut;
+  $('sectionCut').value = assembly.cut; $('sectionText').value = assembly.cut + '%';
+  $('sectionFlip').setAttribute('aria-pressed', String(assembly.flip));
 }
 
 let lastOpen = LID.default;
@@ -595,6 +600,12 @@ function bindToggles() {
     });
     $(id).addEventListener('change', () => saveSettings());
   }
+  // Cross section: the plane moves without rebuilding or moving any part.
+  const section = () => { viewer?.setSection({ axis: assembly.section, cut: assembly.cut, flip: assembly.flip }); markToggles(); };
+  $('sectionAxis').addEventListener('change', () => { assembly = normalizeAssembly({ ...assembly, section: $('sectionAxis').value }); section(); saveSettings(); });
+  $('sectionCut').addEventListener('input', () => { assembly = normalizeAssembly({ ...assembly, cut: $('sectionCut').value }); section(); });
+  $('sectionCut').addEventListener('change', () => saveSettings());
+  $('sectionFlip').addEventListener('click', () => { assembly = normalizeAssembly({ ...assembly, flip: !assembly.flip }); section(); saveSettings(); });
   $('lidClosed').addEventListener('click', () => {
     if (assembly.lid) lastOpen = assembly.lid;
     assembly = normalizeAssembly({ ...assembly, lid: assembly.lid ? 0 : lastOpen });
@@ -958,6 +969,7 @@ async function start() {
   bindToggles();
   render();
   viewer = new Viewer($('view'));
+  viewer.setSection({ axis: assembly.section, cut: assembly.cut, flip: assembly.flip });
   viewer.onPick = i => { if (tab === 'plates') selectPlate(i); };
   $('themeBtn').addEventListener('click', () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; applyTheme(); saveSettings(); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'system') applyTheme(); });

@@ -781,18 +781,24 @@ test('strip locks: the dovetail key holds by its keys alone, the spring latch cl
   const plain = key;
   assert.equal(hk.strip.genus(), 0, 'no holes through the strip');
   assert(hk.strip.volume() < plain.strip.volume(), 'the latch strip is the plain strip less its key notch');
-  assert.equal(hk.mod.genus(), 1 + 2, 'one bridge per pocket, held at both ends');
-  // The bridge is free behind and beside, held at the top and the bottom, and the wall behind its gap is whole
-  // (probed at the middle of the +y pocket; the channel back is 1.05 mm behind the pocket back at y 10.9).
+  assert.equal(hk.mod.genus(), 1 + 2, 'one beam per pocket, held at both ends');
+  // The spring is a level beam across the channel back, held at both ends, so it bends within the print layers
+  // (owner: the 0.1.29 upright bridge split between layers). Probed in the +y pocket: the pocket back is at y 10.9,
+  // the channel back (the beam's face) 1.05 behind it; the beam is 0.8 thick, 2.4 tall and 8.6 long at mid-height.
   const probe = (x, y, z) => hk.mod.intersect(w.Manifold.cube([0.1, 0.1, 0.1], true).translate([x, y, z])).volume() > 0.0009;
-  const CX = 214.83;
-  assert(probe(CX, 9.6, -6), 'the bridge');
-  assert(!probe(CX, 9.25, -6), 'the gap behind the bridge');
-  assert(!probe(CX, 8.9, -6), 'the gap is at least 0.6 deep, so it prints open');
-  assert(probe(CX, 8.5, -6), 'solid wall behind the gap');
-  assert(!probe(CX - 1.45, 9.6, -6) && !probe(CX + 1.45, 9.6, -6) && !probe(CX + 1.75, 9.6, -6), 'a 0.6 slit down each side');
-  assert(probe(CX, 9.25, 0) && probe(CX, 9.25, -8.5), 'held at the top and the bottom, closed above the hollow under the middle wall');
-  assert(probe(CX, 10.0, -4.55) && !probe(CX, 10.0, -6), 'the ridge stands out at mid-height only');
+  const CX = 214.83, ZC = -4.55;
+  assert(probe(CX, 9.45, ZC) && probe(CX + 3.8, 9.45, ZC) && probe(CX - 3.8, 9.45, ZC), 'the beam runs across the channel');
+  assert(!probe(CX, 8.75, ZC) && !probe(CX + 3.8, 8.75, ZC), 'a gap behind the beam, at least 0.6 deep');
+  assert(probe(CX, 8.2, ZC), 'solid wall behind the gap');
+  assert(!probe(CX, 9.45, ZC + 1.5) && !probe(CX, 9.45, ZC - 1.5), 'a 0.6 slit above and below the beam');
+  assert(probe(CX - 4.6, 9.45, ZC) && probe(CX + 4.6, 9.45, ZC), 'held at both ends');
+  assert(probe(CX, 9.45, ZC + 2.5) && probe(CX, 9.45, ZC - 2.5), 'whole above and below the window');
+  assert(!probe(CX + 3.8, 10.4, ZC) && probe(CX + 3.8, 10.4, ZC + 2.5), 'the window behind the strip is only at mid-height');
+  assert(probe(CX, 10.0, ZC) && !probe(CX, 10.0, ZC - 0.9), 'the ridge stands out at mid-height only');
+  // With the latch the fit block grows so the two facing latches keep wall between them.
+  const bb = m => { const b = m.boundingBox(); return b.max[1] - b.min[1]; };
+  assert(Math.abs(bb(key.block) - 8) < 1e-6 && bb(hk.block) > 8.8, 'fit block thickness ' + bb(hk.block));
+  assert.equal(hk.block.genus(), 4, 'one beam per fit pocket, none breaking through');
   // Without a center key there is no channel to hold the latch: the settings check says so.
   const { problems } = await import('../app/engine/params.mjs');
   assert(problems({ ...(await import('../app/engine/params.mjs')).clampParams({ StripLock: 2, KeyCount: 2 }) }).some(p => p.key === 'StripLock'));

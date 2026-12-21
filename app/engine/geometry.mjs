@@ -102,7 +102,7 @@ function moduleCuts(T, d) {
     cuts.push(T.box(F.CX - d.PushSlotLength / 2, yc - d.PushSlotWidth / 2, F.SLOT_Z0, d.PushSlotLength, d.PushSlotWidth,
       d.PocketFloor + (F.BACK_Z - F.SLOT_Z0) + 0.1));
     const dd = d.DetentDepth, keys = keyOffsets(d), center = keys.includes(0), snap = lockOf(d) === 'snap';
-    if (hasLatch(d) && center) cuts.push(latchCuts(T, d, F.CX, yb, s, F.ZC, zf));
+    if (hasLatch(d) && center) cuts.push(latchCuts(T, d, F.CX, yb, s, F.ZC));
     if (!center && snap) cuts.push(T.prismYZ([[yb + s * 0.1, F.ZC - (dd + 0.1)], [yb + s * 0.1, F.ZC + dd + 0.1], [yb - s * dd, F.ZC]],
       F.CX - d.DetentLength / 2, d.DetentLength));
     for (const k of keys) cuts.push(keyChannel(T, d, F.CX + k * F.PITCH, yb, s, F.ZC, zf + F.POCKET_CUT, k === 0 && snap));
@@ -176,39 +176,37 @@ export const lockOf = d => LOCKS[Math.round(d.StripLock ?? 0)] || 'snap';
 export const hasLatch = d => Math.round(d.StripLock ?? 0) === 2;
 
 // Spring latch (owner: a bridge spring, centered, in the dovetail the center key slides down, so the dovetail
-// holds the strip in and the spring in it holds the strip down). The back of the center key channel is a thin bridge, freed by a slit down each side and a gap behind it and joined to the wall at the top
-// and the bottom. A ridge across its middle, at the strip's mid-height, clicks into a notch in the key back, so a
-// strip turned over or end for end fits the same. Behind the middle wall the module is hollow from about 8 mm below
-// the strip middle, which sets how long the bridge can be while it stays centered on the ridge.
-// Printing (owner: the old dovetail clip, with 0.4 mm slits, did not print well): the slits are 0.6 and the gap behind the
-// bridge is at least 0.6 (LatchCatch + spare), one and a half lines of a 0.4 nozzle, so the slicer keeps them open.
-// The bridge itself is one 0.45 line.
-export const LATCH = Object.freeze({ beam: 0.45, width: 2.5, slit: 0.6, spare: 0.52, clear: 0.15, flat: 0.4, slope: 1.5, base: 4.0, roof: 0.8 });
+// holds the strip in and the spring in it holds the strip down). A ridge at the strip's mid-height, on the back of
+// the center key channel, clicks into a notch in the key back, so a strip turned over or end for end fits the same.
+// The ridge stands on a spring beam that runs across the channel, along x, and is held at both ends: a window is cut
+// behind the strip at mid-height, LATCH.span wide, and the beam is left standing in it, with a slit above and below
+// and a gap behind. Modules and the fit block print with z upright, so the beam lies in the layers and bends within
+// them. The 0.1.29 beam ran up and down the channel, held at the top and the bottom; it bent across the layer lines
+// and split between layers (owner's prints: weak, broke inward). Every slit and gap is at least 0.6 mm, one and a
+// half lines of a 0.4 nozzle, and the beam is two lines thick. Printed upright, the beam and the window top
+// bridge LATCH.span over their slits. Behind the middle wall the solid between the ports runs from 5.85 mm left of
+// the key to 5.15 mm right of it, so 8.6 mm leaves wall at both ends of the beam.
+export const LATCH = Object.freeze({ beam: 0.8, span: 8.6, height: 2.4, slit: 0.6, gap: 0.6, width: 2.5, clear: 0.15, flat: 0.4, slope: 1.5 });
 // The latch in the channel of the center key at xc in a pocket wall at yw (s +1: the pocket opens to +y).
-// t runs behind the wall; the key back is at KeyDepth - StripBackGap, the channel back KeyGap behind it.
-function latchDims(d, zc, zf) {
+// t runs behind the wall; the key back is at KeyDepth - StripBackGap, the channel back (the beam's face) KeyGap
+// behind it.
+function latchDims(d) {
   const L = LATCH, tk = d.KeyDepth - d.StripBackGap, tc = tk + d.KeyGap;
-  const half = Math.min(zc - (zf + L.base), zf + 15 - L.roof - zc);
-  return { tk, tc, zb: zc - half, zt: zc + half, back: tc + L.beam + d.LatchCatch + L.spare };
+  return { tk, tc, back: tc + L.beam + L.gap };
 }
-function latchCuts(T, d, xc, yw, s, zc, zf) {
-  const L = LATCH, { tc, zb, zt, back } = latchDims(d, zc, zf), g = back - tc - L.beam;
-  const P = (pts, x0, len) => T.prismYZ(pts.map(([t, z]) => [yw - s * t, z]), x0, len);
-  const x0 = xc - L.width / 2 - L.slit, full = L.width + 2 * L.slit, side = [[tc - 0.1, zb], [back, zb], [back, zt], [tc - 0.1, zt]];
-  return T.union([
-    P([[tc + L.beam, zb], [back, zb - g], [back, zt + g], [tc + L.beam, zt]], x0, full),
-    P(side, x0, L.slit),
-    P(side, x0 + full - L.slit, L.slit),
-  ]);
+function latchCuts(T, d, xc, yw, s, zc) {
+  const L = LATCH, { tc, back } = latchDims(d), hw = L.height / 2 + L.slit, hb = L.height / 2;
+  const P = (t0, t1, z0, z1) => T.prismYZ([[t0, z0], [t1, z0], [t1, z1], [t0, z1]].map(([t, z]) => [yw - s * t, z]), xc - L.span / 2, L.span);
+  return T.k(P(-0.1, back, zc - hw, zc + hw).subtract(P(tc, tc + L.beam, zc - hb, zc + hb)));
 }
-// The ridge on the bridge: it stands KeyGap + LatchCatch out of the channel back, LatchCatch into the key.
+// The ridge on the beam: it stands KeyGap + LatchCatch out of the channel back, LatchCatch into the key.
 function latchRidge(T, d, xc, yw, s, zc, zf) {
-  const L = LATCH, { tc } = latchDims(d, zc, zf), h = d.KeyGap + d.LatchCatch, k = L.slope, f = L.flat / 2, w = L.width - 0.1;
+  const L = LATCH, { tc } = latchDims(d), h = d.KeyGap + d.LatchCatch, k = L.slope, f = L.flat / 2, w = L.width - 0.1;
   return T.prismYZ([[tc + 0.05, zc - f - k * (h + 0.05)], [tc - h, zc - f], [tc - h, zc + f], [tc + 0.05, zc + f + k * (h + 0.05)]].map(([t, z]) => [yw - s * t, z]), xc - w / 2, w);
 }
 // The notch in the key back the ridge clicks into: the ridge grown by LATCH.clear.
 function latchNotch(T, d, xc, yw, zc, zf) {
-  const L = LATCH, { tk, tc } = latchDims(d, zc, zf), c = L.clear, k = L.slope, f = L.flat / 2 + c;
+  const L = LATCH, { tk, tc } = latchDims(d), c = L.clear, k = L.slope, f = L.flat / 2 + c;
   const h = d.KeyGap + d.LatchCatch, t0 = tk + 0.3, t1 = tc - h - c;   // from behind the key back to past the ridge tip
   const zf0 = t => f + k * (t - (tc - h));
   const w = L.width + 2 * c;
@@ -310,6 +308,9 @@ function loopTab(T, d, face, s) {
 
 // ---------------------------------------------------------------- fit test (fit_batch.py), frame: block bottom at z 0
 const FIT = { T: 8, LB: 62, H: 17, YS: 4, CX: 15, HB0: 12, CORNER: 2 };
+// With the spring latch the two pockets' latches face each other through the block: it is made thicker so their
+// gaps keep at least LATCH.beam of wall between them.
+const fitHalf = d => hasLatch(d) && keyOffsets(d).length ? Math.max(FIT.YS, d.PocketDepth + latchDims(d).back + LATCH.beam / 2) : FIT.YS;
 function fitDims(d) {
   const K = d.SlopeK, slope = d.DovetailSlope;
   const PB_S = FIT.HB0 + d.StripGap * K;
@@ -319,7 +320,7 @@ function fitDims(d) {
 }
 
 function fitBlock(T, d) {
-  const { slope, PB_BACK, PB_OUT } = fitDims(d), { T: th, LB, H, YS, CORNER } = FIT;
+  const { slope, PB_BACK, PB_OUT } = fitDims(d), { LB, H, CORNER } = FIT, YS = fitHalf(d), th = 2 * YS;
   const rr = [], n = 16;
   for (const [cx, cy, a0] of [[LB / 2 - CORNER, th / 2 - CORNER, 0], [-LB / 2 + CORNER, th / 2 - CORNER, 90], [-LB / 2 + CORNER, -th / 2 + CORNER, 180], [LB / 2 - CORNER, -th / 2 + CORNER, 270]])
     for (let i = 0; i <= n; i++) { const a = (a0 + 90 * i / n) * Math.PI / 180; rr.push([cx + CORNER * Math.cos(a), cy + CORNER * Math.sin(a)]); }
@@ -330,7 +331,7 @@ function fitBlock(T, d) {
     cuts.push(T.prismXY(pts.map(([x, y]) => [s * x, s * y]), floor, F.POCKET_CUT));
     cuts.push(T.box(s * cx - d.PushSlotLength / 2, s * (YS - 0.5) - d.PushSlotWidth / 2, -0.5, d.PushSlotLength, d.PushSlotWidth, floor + 0.6));
     if (keyOffsets(d).length) cuts.push(keyChannel(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor + F.POCKET_CUT, lockOf(d) === 'snap'));
-    if (hasLatch(d) && keyOffsets(d).length) cuts.push(latchCuts(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor));
+    if (hasLatch(d) && keyOffsets(d).length) cuts.push(latchCuts(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2));
   }
   const leg = depth + F.OVERSHOOT - d.PocketLipFlat, half = PB_BACK - depth * slope;
   for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) {
@@ -347,7 +348,7 @@ function fitBlock(T, d) {
 }
 
 async function fitStrip(T, d, gap, font) {
-  const { K, slope, PB_S } = fitDims(d), { YS } = FIT;
+  const { K, slope, PB_S } = fitDims(d), YS = fitHalf(d);
   const h = PB_S - gap * K, hf = h - d.StripThick * slope, floor = d.PocketFloor, sh = d.StripHeight;
   const yb = YS - d.StripRecess - d.StripThick, yf = YS - d.StripRecess;
   let body = T.prismXY([[-h, yb], [h, yb], [hf, yf], [-hf, yf]], floor, sh);

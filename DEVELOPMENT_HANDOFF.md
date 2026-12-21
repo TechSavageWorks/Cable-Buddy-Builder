@@ -14,7 +14,7 @@ npm start
 npm run check          # layout check, negative control, engine + desktop + updater tests
 npm run build:windows  # unsigned dist\Cable_Buddy_Builder_<v>_Windows_x64.exe
 node scripts/build-3mf.mjs out.3mf [config.json]
-node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares engine parts with the verified v2 files
+node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares the print build's parts with the verified v2 files; exit 1 if any differ
 ```
 
 ## Where things live

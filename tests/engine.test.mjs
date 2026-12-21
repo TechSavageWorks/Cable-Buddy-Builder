@@ -703,7 +703,7 @@ test('the lid text: the original lettering by default, any text engraved, in 2 c
   assert.equal(lid.multiColor, true);
 });
 
-test('strip locks: the wedge seat grips only at the floor, the spring latch clicks into a hidden finger, the dovetail clip clicks in the pocket ends, all work flipped, and none but the key snap has the snap', async () => {
+test('strip locks: the wedge seat grips only at the floor, the spring latch clicks in the center key channel, the dovetail clip clicks in the pocket ends, all work flipped, and none but the key snap has the snap', async () => {
   const w = await loadManifold();
   const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
   const parts = async params => {
@@ -721,11 +721,12 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
   // More grip presses harder.
   const tight = await parts({ StripLock: 1, WedgeGrip: 0.3 });
   assert(hit(tight.mod, tight.strip, 0) > 2 * hit(wdg.mod, wdg.strip, 0), 'more grip, more overlap');
-  // Spring latch: seated free; lifted, the bump has to push the finger back past its lip; higher up it is clear.
+  // Spring latch: a bridge in the back of the center key channel, its ridge in a notch at the key's mid-height.
+  // Seated free; lifted, the key back has to push the bridge back; once the key is above the ridge it is clear.
   const hk = await parts({ StripLock: 2 });
   assert(hit(hk.mod, hk.strip, 0) < 0.005, 'latch: seated without touching');
-  assert(hit(hk.mod, hk.strip, 1) > 0.5, 'latch: pulled up 1 mm the bump catches on the finger');
-  for (let z = 3; z <= 16; z += 0.5) assert(hit(hk.mod, hk.strip, z) < 0.005, 'latch: free at lift ' + z);
+  for (let z = 1; z <= 2.5; z += 0.5) assert(hit(hk.mod, hk.strip, z) > 0.1, 'latch: the ridge rides the key at lift ' + z);
+  for (let z = 4; z <= 16; z += 0.5) assert(hit(hk.mod, hk.strip, z) < 0.005, 'latch: free at lift ' + z);
   // Strips turn over end for end (owner): flipped, every lock acts the same, since the bump sits at mid-height.
   const flip = st => { const b = st.boundingBox(), cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2;
     return st.translate([-cx, 0, -cz]).rotate([0, 180, 0]).translate([cx, 0, cz]); };
@@ -749,22 +750,30 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
   assert(!cprobe(fx(10.7) + 0.3, 10.7, -8) && !cprobe(fx(12.0) + 0.3, 12.0, -8), 'a slit down each side');
   assert(cprobe(fx(11.4) + 0.85, 11.4, -11.8) && cprobe(fx(11.4) + 0.85, 11.4, 2.7), 'held at the bottom and the top');
   assert(cprobe(fx(11.4) - 0.3, 11.4, -4.55) && !cprobe(fx(11.4) - 0.3, 11.4, -7), 'the ridge stands out at mid-height only');
-  assert(hit(hk.block, hk.fit, 0) < 0.005 && hit(hk.block, hk.fit, 1) > 0.3, 'the fit test has the same latch');
-  // The strip face stays whole (owner: slits through the face were too intrusive): the strip only gains the bumps.
+  assert(hit(hk.block, hk.fit, 0) < 0.005 && hit(hk.block, hk.fit, 1) > 0.1, 'the fit test has the same latch');
+  // The strip face stays whole: the strip only loses the notch in its key back.
   const plain = await parts({ StripLock: 1 });
-  assert.equal(hk.strip.genus(), 0, 'no slits through the strip');
-  assert(hk.strip.volume() > plain.strip.volume(), 'the latch strip is the plain strip plus its bumps');
-  // The finger is free: a gap behind it and over its tip, solid wall behind the gap, rooted below.
-  const probe = (y, z) => hk.mod.intersect(w.Manifold.cube([0.4, 0.1, 0.1]).translate([214.83 + 18.25 - 0.2, y, z])).volume() > 0.002;
-  const wall = 12.5 - (1.4 + 0.1 + 0.1);   // the +y pocket back
-  assert(probe(wall - 0.3, -7), 'the finger');
-  assert(!probe(wall - 2.0, -5), 'the gap behind the finger');
-  assert(probe(wall - 3.0, -5), 'solid wall behind the gap');
-  assert(probe(wall - 0.3, -10), 'the finger is rooted below');
+  assert.equal(hk.strip.genus(), 0, 'no holes through the strip');
+  assert(hk.strip.volume() < plain.strip.volume(), 'the latch strip is the plain strip less its key notch');
+  assert.equal(hk.mod.genus(), 1 + 2, 'one bridge per pocket, held at both ends');
+  // The bridge is free behind and beside, held at the top and the bottom, and the wall behind its gap is whole
+  // (probed at the middle of the +y pocket; the channel back is 1.05 mm behind the pocket back at y 10.9).
+  const probe = (x, y, z) => hk.mod.intersect(w.Manifold.cube([0.1, 0.1, 0.1], true).translate([x, y, z])).volume() > 0.0009;
+  const CX = 214.83;
+  assert(probe(CX, 9.6, -6), 'the bridge');
+  assert(!probe(CX, 9.25, -6), 'the gap behind the bridge');
+  assert(probe(CX, 8.7, -6), 'solid wall behind the gap');
+  assert(!probe(CX - 1.45, 9.6, -6) && !probe(CX + 1.45, 9.6, -6), 'a slit down each side');
+  assert(probe(CX, 9.25, 0) && probe(CX, 9.25, -8.5), 'held at the top and the bottom, closed above the hollow under the middle wall');
+  assert(probe(CX, 10.0, -4.55) && !probe(CX, 10.0, -6), 'the ridge stands out at mid-height only');
+  // Without a center key there is no channel to hold the latch: the settings check says so.
+  const { problems } = await import('../app/engine/params.mjs');
+  assert(problems({ ...(await import('../app/engine/params.mjs')).clampParams({ StripLock: 2, KeyCount: 2 }) }).some(p => p.key === 'StripLock'));
+  assert(!problems((await import('../app/engine/params.mjs')).clampParams({ StripLock: 2 })).some(p => p.key === 'StripLock'));
   // With either lock the key carries no snap bump, and the case slots follow the thickest strip.
   const { derive, clampParams } = await import('../app/engine/params.mjs');
   assert.equal(derive(clampParams({ StripLock: 1 })).StripMaxThick, 1.4 + 1.0);
-  assert(Math.abs(derive(clampParams({ StripLock: 2, KeyCount: 0 })).StripMaxThick - (1.4 + 0.5)) < 1e-9, 'the latch bump');
+  assert.equal(derive(clampParams({ StripLock: 2 })).StripMaxThick, 1.4 + 1.0, 'latch: the key, no bump');
   assert.equal(derive(clampParams({ StripLock: 3, KeyCount: 0 })).StripMaxThick, 1.4, 'clip: the strip only loses its notches');
   // Old settings have no StripLock and keep the key snap.
   assert.equal(clampParams({}).StripLock, 0);

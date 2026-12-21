@@ -67,6 +67,7 @@ function tools(S) {
   const section = contours => k(new CrossSection(contours));
   return {
     k,
+    w: S.w,
     // polygon in (x, y), from z0 up by h
     prismXY: (poly, z0, h) => k(k(section([ccw(poly)])).extrude(h).translate([0, 0, z0])),
     // polygon in (y, z), from x0 along +x by len
@@ -100,10 +101,11 @@ function moduleCuts(T, d) {
     const yc = surface - s * 0.5;
     cuts.push(T.box(F.CX - d.PushSlotLength / 2, yc - d.PushSlotWidth / 2, F.SLOT_Z0, d.PushSlotLength, d.PushSlotWidth,
       d.PocketFloor + (F.BACK_Z - F.SLOT_Z0) + 0.1));
-    const dd = d.DetentDepth, keys = keyOffsets(d), center = keys.includes(0);
-    if (!center) cuts.push(T.prismYZ([[yb + s * 0.1, F.ZC - (dd + 0.1)], [yb + s * 0.1, F.ZC + dd + 0.1], [yb - s * dd, F.ZC]],
+    const dd = d.DetentDepth, keys = keyOffsets(d), center = keys.includes(0), snap = lockOf(d) === 'snap';
+    for (const hx of hookOffsets(d)) cuts.push(hookRecess(T, d, F.CX + hx * F.PITCH, yb, s, zf + d.StripHeight));
+    if (!center && snap) cuts.push(T.prismYZ([[yb + s * 0.1, F.ZC - (dd + 0.1)], [yb + s * 0.1, F.ZC + dd + 0.1], [yb - s * dd, F.ZC]],
       F.CX - d.DetentLength / 2, d.DetentLength));
-    for (const k of keys) cuts.push(keyChannel(T, d, F.CX + k * F.PITCH, yb, s, F.ZC, zf + F.POCKET_CUT, k === 0));
+    for (const k of keys) cuts.push(keyChannel(T, d, F.CX + k * F.PITCH, yb, s, F.ZC, zf + F.POCKET_CUT, k === 0 && snap));
     const leg = depth + F.OVERSHOOT - d.PocketLipFlat, yc2 = surface + s * F.OVERSHOOT, yi = yc2 - s * leg;
     const lipLen = L - 2 * slope * depth;
     cuts.push(T.prismYZ([[yi, zf], [yc2, zf], [yc2, zf - leg]], F.CX - lipLen / 2, lipLen));
@@ -165,6 +167,74 @@ function snapTrack(T, d, xc, y, tc, zc, ztop) {
   ];
 }
 
+// ---------------------------------------------------------------- strip locks
+// How a strip is held down in its pocket (StripLock): 0 the snap bump (on the middle key, or on the strip back
+// without one), 1 a wedge seat, 2 a top hook. Owner asked for the last two as choices beside the snap.
+export const LOCKS = ['snap', 'wedge', 'hook'];
+export const lockOf = d => LOCKS[Math.round(d.StripLock ?? 0)] || 'snap';
+
+// Wedge seat, after the module ends: the end joint slides to a stop and a wedge at the bottom pulls it tight, so it
+// holds by friction. Here the pocket's dovetail ends close in over the last WedgeLength above the floor, from the
+// strip end gap at the top of the wedge to WedgeGrip of overlap at the floor. The strip slides in free and wedges
+// tight as it reaches the floor. a is the end's back corner, b where it meets the outside, c any point inside the
+// pocket, ys the pocket's open face, s its side (+1: opens to +y).
+function wedge(T, d, a, b, c, ys, s, zf) {
+  const { Manifold } = T.w;
+  const u = [b[0] - a[0], b[1] - a[1]], len = Math.hypot(...u), n0 = [u[1] / len, -u[0] / len];
+  const n = n0[0] * (c[0] - a[0]) + n0[1] * (c[1] - a[1]) > 0 ? n0 : [-n0[0], -n0[1]];   // into the pocket
+  // The end face from the pocket back to its open face (past it the strip has no face to wedge).
+  const at = y => { const t = (y - a[1]) / (b[1] - a[1]); return [a[0] + t * u[0], y]; };
+  const p0 = at(a[1] - s * 0.05), p1 = at(ys);
+  const off = (p, k) => [p[0] + n[0] * k, p[1] + n[1] * k];
+  const w = d.StripGap + d.WedgeGrip, top = zf + d.WedgeLength;
+  const pts = [];
+  for (const p of [p0, p1]) {
+    const o = off(p, -0.05), i = off(p, w);
+    pts.push([...o, zf], [...i, zf], [...o, top]);
+  }
+  return T.k(Manifold.hull(pts));
+}
+function moduleWedges(T, d) {
+  const L = d.PocketLength, slope = d.DovetailSlope, depth = d.PocketDepth, zf = F.BACK_Z + d.PocketFloor, out = [];
+  for (const [surface, s] of F.SURFACES) {
+    const yb = surface - s * depth, yo = surface + s * F.OVERSHOOT, run = slope * (depth + F.OVERSHOOT);
+    for (const e of [1, -1]) out.push(wedge(T, d, [F.CX + e * L / 2, yb], [F.CX + e * (L / 2 - run), yo], [F.CX, yb], surface, s, zf));
+  }
+  return T.union(out);
+}
+
+// Top hook: a tab cut free of the strip by two slits, rooted below and free at the strip top, with a barb on its
+// back. Pushed down, the barb rides over the top of the pocket wall (the tab springs out) and clicks into a recess
+// in the wall; its 45 degree top then hooks under the recess roof. Pry the tab top out to lift the strip.
+// Tabs sit behind the walls between ports (multiples of PITCH from the middle), clear of the keys.
+export const HOOK = Object.freeze({ slit: 0.6, drop: 1.6, clear: 0.2, depthClear: 0.25, ramp: 2 });
+export function hookOffsets(d) {
+  if (lockOf(d) !== 'hook') return [];
+  const keys = keyOffsets(d);
+  return keys.includes(-1) ? [0] : [-1, 1];
+}
+// The barb's profile (t behind the strip back, z), seated, for a strip whose top is at ztop.
+function barbProfile(d, ztop) {
+  const hb = d.HookBarb, z1 = ztop - HOOK.drop, z0 = z1 - hb - 0.4 - HOOK.ramp * hb;
+  return { z0, z1, hb, pts: [[-0.05, z0], [hb, z0 + HOOK.ramp * hb], [hb, z1 - hb], [-0.05, z1]] };
+}
+function stripHook(T, d, body, xc, yb, yf, ztop) {
+  const hw = d.HookWidth / 2, sl = HOOK.slit, root = ztop - d.HookLength;
+  const slits = [-1, 1].map(e => T.box(xc + e * (hw + sl / 2) - sl / 2, yb - 3, root, sl, (yf - yb) + 6, d.HookLength + 1));
+  body = T.k(body.subtract(T.union(slits)));
+  const b = barbProfile(d, ztop);
+  return T.k(body.add(T.prismYZ(b.pts.map(([t, z]) => [yb - t, z]), xc - hw, 2 * hw)));
+}
+// The recess for that barb in a pocket wall at yw (the strip back is StripBackGap in front of it).
+function hookRecess(T, d, xc, yw, s, ztop) {
+  const b = barbProfile(d, ztop), bg = d.StripBackGap, c = HOOK.clear, w = d.HookWidth + 2 * c;
+  const t1 = b.hb - bg + HOOK.depthClear;   // behind the wall
+  const lo = b.z0 - c, hi = b.z1 + c;
+  // Floor and roof at 45 degrees, so the module prints it either way up; the roof matches the barb's top.
+  const pts = [[-0.1, lo - t1], [t1, lo], [t1, hi - t1], [-0.1, hi + 0.1]];
+  return T.prismYZ(pts.map(([t, z]) => [yw - s * t, z]), xc - w / 2, w);
+}
+
 // ---------------------------------------------------------------- strips (CableBuddy_Strips.py)
 // 45 degree chamfers on the two short edges of the numbered face (x = cx -+ half, y = yf), the whole strip height.
 // The face prints on the bed, where the first layer spreads; these edges meet the narrow mouth of the pocket.
@@ -185,8 +255,10 @@ async function strip(T, d, labels, font, look = {}) {
   const yb = 12.5 - (d.StripRecess + d.StripThick), yf = 12.5 - d.StripRecess;
   let body = T.prismXY([[F.CX - lb / 2, yb], [F.CX + lb / 2, yb], [F.CX + lf / 2, yf], [F.CX - lf / 2, yf]], z0, h);
   const keys = keyOffsets(d);
-  for (const k of keys) body = T.k(body.add(stripKey(T, d, F.CX + k * F.PITCH, yb, F.ZC, k === 0)));
-  if (d.BumpHeight > 0 && !keys.includes(0)) {
+  const snap = lockOf(d) === 'snap';
+  for (const k of keys) body = T.k(body.add(stripKey(T, d, F.CX + k * F.PITCH, yb, F.ZC, k === 0 && snap)));
+  for (const hx of hookOffsets(d)) body = stripHook(T, d, body, F.CX + hx * F.PITCH, yb, yf, ztop);
+  if (snap && d.BumpHeight > 0 && !keys.includes(0)) {
     const bh = d.BumpHeight;
     const bump = T.prismYZ([[yb + 0.05, F.ZC - (bh + 0.05)], [yb + 0.05, F.ZC + bh + 0.05], [yb - bh, F.ZC]], F.CX - d.BumpLength / 2, d.BumpLength);
     body = T.k(body.add(bump));
@@ -206,7 +278,8 @@ async function strip(T, d, labels, font, look = {}) {
       const text = String(labels[i] ?? '').trim();
       if (!text) continue;
       const cx = F.CX + (look.flip ? i - 2.5 : 2.5 - i) * F.PITCH;
-      const room = Math.min(F.PITCH - 2.5, 2 * (lf / 2 - Math.abs(cx - F.CX)) - 1.0);
+      // A hook tab sits behind the wall either side of some numbers; the numbers keep clear of its slits.
+      const room = Math.min(F.PITCH - (hookOffsets(d).length ? d.HookWidth + 2 * HOOK.slit + 1.0 : 2.5), 2 * (lf / 2 - Math.abs(cx - F.CX)) - 1.0);
       const turn = ((look.turn || 0) + (look.flip ? 180 : 0)) % 360, side = turn % 180 !== 0;
       // A sideways number runs up the strip, so its length must fit the strip's height around the number center.
       const tall = 2 * Math.min(F.ZC - z0, ztop - F.ZC) - 1.5;
@@ -257,7 +330,7 @@ function loopTab(T, d, face, s) {
 }
 
 // ---------------------------------------------------------------- fit test (fit_batch.py), frame: block bottom at z 0
-const FIT = { T: 8, LB: 62, H: 17, YS: 4, CX: 15, HB0: 12, CORNER: 2 };
+const FIT = { T: 8, LB: 62, H: 17, YS: 4, CX: 15, HB0: 12, CORNER: 2, HOOK_X: -6.5 };
 function fitDims(d) {
   const K = d.SlopeK, slope = d.DovetailSlope;
   const PB_S = FIT.HB0 + d.StripGap * K;
@@ -277,14 +350,25 @@ function fitBlock(T, d) {
     const pts = [[cx - PB_BACK, YS - depth], [cx + PB_BACK, YS - depth], [cx + PB_OUT, YS + F.OVERSHOOT], [cx - PB_OUT, YS + F.OVERSHOOT]];
     cuts.push(T.prismXY(pts.map(([x, y]) => [s * x, s * y]), floor, F.POCKET_CUT));
     cuts.push(T.box(s * cx - d.PushSlotLength / 2, s * (YS - 0.5) - d.PushSlotWidth / 2, -0.5, d.PushSlotLength, d.PushSlotWidth, floor + 0.6));
-    if (keyOffsets(d).length) cuts.push(keyChannel(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor + F.POCKET_CUT, true));
+    if (keyOffsets(d).length) cuts.push(keyChannel(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor + F.POCKET_CUT, lockOf(d) === 'snap'));
+    if (lockOf(d) === 'hook') cuts.push(hookRecess(T, d, s * (cx + FIT.HOOK_X), s * (YS - depth), s, floor + d.StripHeight));
   }
   const leg = depth + F.OVERSHOOT - d.PocketLipFlat, half = PB_BACK - depth * slope;
   for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) {
     const yi = s * (YS - depth + d.PocketLipFlat), yo = s * (YS + F.OVERSHOOT);
     cuts.push(T.prismYZ([[yi, floor], [yo, floor], [yo, floor - leg]], cx - half, 2 * half));
   }
-  return T.k(block.subtract(T.union(cuts)));
+  block = T.k(block.subtract(T.union(cuts)));
+  if (lockOf(d) === 'wedge') {
+    const { PB_BACK: pb, PB_OUT: po } = fitDims(d), yb = YS - depth, yo = YS + F.OVERSHOOT;
+    const ends = [];
+    for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) for (const e of [1, -1]) {
+      const m = ([x, y]) => [s * x, s * y];
+      ends.push(wedge(T, d, m([cx + e * pb, yb]), m([cx + e * po, yo]), m([cx, yb]), s * YS, s, floor));
+    }
+    block = T.k(block.add(T.union(ends)));
+  }
+  return block;
 }
 
 async function fitStrip(T, d, gap, font) {
@@ -293,7 +377,8 @@ async function fitStrip(T, d, gap, font) {
   const yb = YS - d.StripRecess - d.StripThick, yf = YS - d.StripRecess;
   let body = T.prismXY([[-h, yb], [h, yb], [hf, yf], [-hf, yf]], floor, sh);
   // The fit test carries one key in the middle with its snap bump, so it tries the key slide and click too.
-  if (keyOffsets(d).length) body = T.k(body.add(stripKey(T, d, 0, yb, floor + sh / 2, true)));
+  if (keyOffsets(d).length) body = T.k(body.add(stripKey(T, d, 0, yb, floor + sh / 2, lockOf(d) === 'snap')));
+  if (lockOf(d) === 'hook') body = stripHook(T, d, body, FIT.HOOK_X, yb, yf, floor + sh);
   if (d.StripLeadIn > 0) {
     const c = d.StripLeadIn;
     body = T.k(body.subtract(T.prismYZ([[yb + c + 1, floor - 1], [yb - 1, floor + c + 1], [yb - 1, floor - 1]], -h - 2, 2 * h + 4)));
@@ -328,7 +413,8 @@ export async function buildParts(wasm, font, params, request) {
   try {
     if (request.module || request.moduleSupported) {
       const base = T.k(await baseMesh(wasm, 'module-x12.stl'));
-      const mod = T.k(base.subtract(moduleCuts(T, d)));
+      let mod = T.k(base.subtract(moduleCuts(T, d)));
+      if (lockOf(d) === 'wedge') mod = T.k(mod.add(moduleWedges(T, d)));
       if (request.module) out.module = plain(mod);
       if (request.moduleSupported) out.moduleSupported = plain(T.k(mod.add(tongueSupport(T, d.TongueSupportWall))));
     }

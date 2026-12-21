@@ -107,6 +107,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 2px 0 0;
 .color-parts[open] > summary::after { transform: rotate(45deg); }
 .color-parts h3 { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .param .default { color: var(--muted); font-size: 11.5px; }
+.param.idle { opacity: 0.5; }
+.param.choice .segmented { margin: 6px 0 4px; }
+.param.choice .label { font-size: 13px; }
 .actions-card { display: flex; justify-content: flex-end; }
 .acc-group { margin: 8px 0 2px; font-size: 12px; font-weight: 650; color: var(--muted); }
 .acc-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }

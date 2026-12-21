@@ -261,6 +261,7 @@ function buildParamCards() {
 }
 
 function paramRow(prm) {
+  if (prm.choices) return choiceRow(prm);
   const row = document.createElement('div'); row.className = 'param'; row.dataset.key = prm.key;
   const head = document.createElement('div'); head.className = 'param-head';
   const label = document.createElement('label'); label.htmlFor = 'p_' + prm.key; label.textContent = prm.label;
@@ -281,6 +282,32 @@ function paramRow(prm) {
   range.addEventListener('input', () => { input.value = range.value; });
   range.addEventListener('change', () => set(Number(range.value)));
   reset.addEventListener('click', () => set(prm.def));
+  return row;
+}
+
+// A setting with named choices (StripLock) is a segmented control; its value is the choice's index.
+function choiceRow(prm) {
+  const row = document.createElement('div'); row.className = 'param choice'; row.dataset.key = prm.key;
+  const head = document.createElement('div'); head.className = 'param-head';
+  const label = document.createElement('span'); label.className = 'label'; label.textContent = prm.label;
+  if (prm.help) label.append(' ', tipButton(prm.help));
+  head.append(label);
+  const group = document.createElement('div'); group.className = 'segmented'; group.id = 'p_' + prm.key;
+  group.setAttribute('role', 'radiogroup'); group.setAttribute('aria-label', prm.label);
+  prm.choices.forEach((name, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.value = String(i); b.textContent = name;
+    group.append(b);
+  });
+  const set = v => edit(c => { c.params = { ...c.params, [prm.key]: v }; });
+  group.addEventListener('click', e => { const b = e.target.closest('button[data-value]'); if (b) set(Number(b.dataset.value)); });
+  group.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const opts = [...group.querySelectorAll('button')], i = opts.findIndex(b => b.getAttribute('aria-checked') === 'true');
+    const next = opts[(i + (e.key === 'ArrowRight' ? 1 : opts.length - 1)) % opts.length];
+    next.focus(); set(Number(next.dataset.value)); e.preventDefault();
+  });
+  const def = document.createElement('div'); def.className = 'default'; def.textContent = 'Default ' + prm.choices[prm.def] + '.';
+  row.append(head, group, def);
   return row;
 }
 
@@ -335,8 +362,17 @@ function render() {
       const isChanged = Math.abs(v - DEFAULTS[prm.key]) > 1e-9;
       changed += isChanged;
       row.classList.toggle('changed', isChanged); row.classList.toggle('bad', bad.has(prm.key));
+      if (prm.choices) {
+        for (const b of row.querySelectorAll('button[data-value]')) { const on = Number(b.dataset.value) === v; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
+        continue;
+      }
       row.querySelector('input[type=number]').value = round(v);
       row.querySelector('input[type=range]').value = v;
+      // Settings for one lock rest while another is picked; the key snap height and the snap group go with Key snap.
+      const lock = Math.round(config.params.StripLock ?? 0);
+      const idle = (prm.lock !== undefined && prm.lock !== lock) || ((prm.key === 'KeyBump' || prm.group === 'snap') && lock !== 0);
+      row.classList.toggle('idle', idle);
+      for (const el of row.querySelectorAll('input, button.reset')) el.disabled = idle;
     }
     document.querySelector('details[data-group="' + g.id + '"] .changed-count').textContent = changed ? changed + ' changed' : '';
   }

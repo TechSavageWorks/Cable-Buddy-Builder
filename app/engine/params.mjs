@@ -4,7 +4,8 @@
 export const GROUPS = [
   { id: 'fit', title: 'Strip fit', help: 'How the number strips slide into the module pockets. Print the fit test first and set the strip end gap to the test strip that slides in best.' },
   { id: 'key', title: 'Center key', help: 'Dovetail keys on the back of each strip hold its middle in the pocket, so it cannot bow out.' },
-  { id: 'snap', title: 'Snap', help: 'The bump on the back of each strip clicks into a groove in the pocket.' },
+  { id: 'lock', title: 'Strip lock', help: 'What holds each strip down in its pocket. Print the fit test to try one before printing modules.' },
+  { id: 'snap', title: 'Snap', help: 'With Key snap and no keys: the bump on the back of each strip clicks into a groove in the pocket.' },
   { id: 'numbers', title: 'Numbers', help: 'Size and depth of the engraved port numbers.' },
   { id: 'loop', title: 'Loop end caps', help: 'The flat tab with a hole for hanging a module by its end.' },
   { id: 'print', title: 'Printing', help: 'Settings that only change how parts print.' },
@@ -40,6 +41,19 @@ export const PARAMS = [
 
   { key: 'KeyBump', group: 'key', label: 'Key snap height', def: 0.90, min: 0.00, max: 1.20, step: 0.05,
     help: 'How far the snap bump stands out from the back of the middle key. The channel is cut away behind the bump, so it slides down free and only clicks over a short lip at the bottom. The key lets the strip move out about 0.3 mm and the bump slope takes about 0.2 mm, so below 0.5 it never catches. 0.90 catches by about 0.4 mm, a firm click; taller holds harder but takes a harder push over the lip. 0 leaves the bump off.' },
+
+  { key: 'StripLock', group: 'lock', label: 'Lock', unit: '', def: 0, min: 0, max: 2, step: 1, choices: ['Key snap', 'Wedge seat', 'Top hook'],
+    help: 'Key snap: a bump on the middle key (or on the strip back without keys) clicks over a lip near the bottom of the pocket. Wedge seat: like the module ends, the strip slides in free and the pocket ends close in over the last few millimeters, so it wedges tight on the floor and holds by friction. Top hook: a sprung tab cut in the strip, with a barb on its back, clicks into a recess near the top of the pocket wall; pry the tab top out to lift the strip.' },
+  { key: 'WedgeLength', group: 'lock', label: 'Wedge length', def: 3.0, min: 1.0, max: 6.0, step: 0.5, lock: 1,
+    help: 'How far above the pocket floor the dovetail ends start to close in. Longer is a gentler wedge.' },
+  { key: 'WedgeGrip', group: 'lock', label: 'Wedge grip', def: 0.15, min: 0.00, max: 0.30, step: 0.01, lock: 1,
+    help: 'How far each pocket end presses into the strip end at the floor. More holds harder and takes a harder push.' },
+  { key: 'HookBarb', group: 'lock', label: 'Hook barb height', def: 0.50, min: 0.30, max: 0.90, step: 0.05, lock: 2,
+    help: 'How far the barb stands out from the back of the hook tab. Taller holds harder but bends the tab further going in.' },
+  { key: 'HookLength', group: 'lock', label: 'Hook tab length', def: 10.0, min: 6.0, max: 12.0, step: 0.5, lock: 2,
+    help: 'Length of the sprung tab down from the strip top. Longer bends more easily.' },
+  { key: 'HookWidth', group: 'lock', label: 'Hook tab width', def: 4.0, min: 3.0, max: 6.0, step: 0.5, lock: 2,
+    help: 'Width of the sprung tab. The numbers beside it stay clear of its slits.' },
 
   { key: 'BumpClear', group: 'snap', label: 'Snap bump clearance', def: 0.20, min: 0.00, max: 0.60, step: 0.05,
     help: 'Clearance between the snap bump and the tip of the groove. Smaller gives a firmer click.' },
@@ -104,9 +118,11 @@ export function derive(p) {
   // The strip at its thickest, for the case's spare strip slots: the center key with its snap bump on it, other
   // keys, or the snap bump on the strip back (only without a center key).
   const keys = Math.round(p.KeyCount), center = keys === 1 || keys === 3;
-  const keyOut = keys > 0 ? p.KeyDepth + (center ? Math.max(0, p.KeyBump) : 0) : 0;
-  const bumpOut = !center && d.BumpHeight > 0 ? d.BumpHeight : 0;
-  d.StripMaxThick = p.StripThick + Math.max(keyOut, bumpOut);
+  const lock = Math.round(p.StripLock ?? 0), snap = lock === 0;
+  const keyOut = keys > 0 ? p.KeyDepth + (center && snap ? Math.max(0, p.KeyBump) : 0) : 0;
+  const bumpOut = snap && !center && d.BumpHeight > 0 ? d.BumpHeight : 0;
+  const hookOut = lock === 2 ? p.HookBarb : 0;
+  d.StripMaxThick = p.StripThick + Math.max(keyOut, bumpOut, hookOut);
   return d;
 }
 

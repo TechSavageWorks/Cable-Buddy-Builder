@@ -169,7 +169,7 @@ function snapTrack(T, d, xc, y, tc, zc, ztop) {
 
 // ---------------------------------------------------------------- strip locks
 // How a strip is held down in its pocket (StripLock): 0 the snap bump (on the middle key, or on the strip back
-// without one), 1 a wedge seat, 2 a top hook. Owner asked for the last two as choices beside the snap.
+// without one), 1 a wedge seat, 2 a spring latch. Owner asked for the last two as choices beside the snap.
 export const LOCKS = ['snap', 'wedge', 'hook'];
 export const lockOf = d => LOCKS[Math.round(d.StripLock ?? 0)] || 'snap';
 
@@ -203,36 +203,44 @@ function moduleWedges(T, d) {
   return T.union(out);
 }
 
-// Top hook: a tab cut free of the strip by two slits, rooted below and free at the strip top, with a barb on its
-// back. Pushed down, the barb rides over the top of the pocket wall (the tab springs out) and clicks into a recess
-// in the wall; its 45 degree top then hooks under the recess roof. Pry the tab top out to lift the strip.
-// Tabs sit behind the walls between ports (multiples of PITCH from the middle), clear of the keys.
-export const HOOK = Object.freeze({ slit: 0.6, drop: 1.6, clear: 0.2, depthClear: 0.25, ramp: 2 });
+// Spring latch (owner: the first top hook cut slits through the strip face, too intrusive). The spring is hidden in
+// the module: two slits and a gap behind the pocket wall free a finger of the wall, rooted below, with a notch near
+// its top. A plain bump on the strip back runs down a shallow track, rides the 45 degree top of the finger (which
+// springs back into the gap behind it) and clicks into the notch. The strip face stays whole; with the strip in, the
+// slits are covered. Latches sit behind the walls between ports (multiples of PITCH from the middle), clear of the keys.
+export const HOOK = Object.freeze({ slit: 0.5, under: 0.8, spare: 0.4, clear: 0.2, lip: 0.8, top: 2.5, ramp: 2 });
 export function hookOffsets(d) {
   if (lockOf(d) !== 'hook') return [];
   const keys = keyOffsets(d);
   return keys.includes(-1) ? [0] : [-1, 1];
 }
-// The barb's profile (t behind the strip back, z), seated, for a strip whose top is at ztop.
-function barbProfile(d, ztop) {
-  const hb = d.HookBarb, z1 = ztop - HOOK.drop, z0 = z1 - hb - 0.4 - HOOK.ramp * hb;
-  return { z0, z1, hb, pts: [[-0.05, z0], [hb, z0 + HOOK.ramp * hb], [hb, z1 - hb], [-0.05, z1]] };
+// The bump's profile (t out from the strip back, z), seated, for a strip whose top is at ztop; zt is the finger tip.
+function latchBump(d, ztop) {
+  const hb = d.HookBarb, zt = ztop - HOOK.top, z1 = zt - HOOK.lip - HOOK.clear, z0 = z1 - hb - 0.4 - HOOK.ramp * hb;
+  return { zt, z0, z1, hb, pts: [[-0.05, z0], [hb, z0 + HOOK.ramp * hb], [hb, z1 - hb], [-0.05, z1]] };
 }
 function stripHook(T, d, body, xc, yb, yf, ztop) {
-  const hw = d.HookWidth / 2, sl = HOOK.slit, root = ztop - d.HookLength;
-  const slits = [-1, 1].map(e => T.box(xc + e * (hw + sl / 2) - sl / 2, yb - 3, root, sl, (yf - yb) + 6, d.HookLength + 1));
-  body = T.k(body.subtract(T.union(slits)));
-  const b = barbProfile(d, ztop);
+  const b = latchBump(d, ztop), hw = d.HookWidth / 2;
   return T.k(body.add(T.prismYZ(b.pts.map(([t, z]) => [yb - t, z]), xc - hw, 2 * hw)));
 }
-// The recess for that barb in a pocket wall at yw (the strip back is StripBackGap in front of it).
+// The latch cut for that bump in a pocket wall at yw (s +1: the pocket opens to +y), behind it by t.
 function hookRecess(T, d, xc, yw, s, ztop) {
-  const b = barbProfile(d, ztop), bg = d.StripBackGap, c = HOOK.clear, w = d.HookWidth + 2 * c;
-  const t1 = b.hb - bg + HOOK.depthClear;   // behind the wall
-  const lo = b.z0 - c, hi = b.z1 + c;
-  // Floor and roof at 45 degrees, so the module prints it either way up; the roof matches the barb's top.
-  const pts = [[-0.1, lo - t1], [t1, lo], [t1, hi - t1], [-0.1, hi + 0.1]];
-  return T.prismYZ(pts.map(([t, z]) => [yw - s * t, z]), xc - w / 2, w);
+  const b = latchBump(d, ztop), bg = d.StripBackGap, c = HOOK.clear;
+  const tip = b.hb - bg, tr = tip + c;                         // the bump reaches tip behind the wall
+  const ft = tr + HOOK.under, back = ft + tip + HOOK.spare;   // the finger keeps HOOK.under behind its notch
+  const zt = b.zt, zr = zt - d.HookLength, w = d.HookWidth + 2 * c, sl = HOOK.slit;
+  const P = (pts, x0, len) => T.prismYZ(pts.map(([t, z]) => [yw - s * t, z]), x0, len);
+  const x0 = xc - w / 2 - sl, full = w + 2 * sl;
+  return T.union([
+    // The track the bump runs down, ending on the finger's 45 degree top.
+    P([[-0.1, zt], [tr, zt + tr], [tr, ztop + 2], [-0.1, ztop + 2]], xc - w / 2, w),
+    // The notch the bump clicks into: its own shape, c clear, a 45 degree roof under the lip.
+    P([[-0.1, b.z0 - c - tr], [tr, b.z0 - c], [tr, b.z1 + c - tr], [-0.1, b.z1 + c + 0.1]], xc - w / 2, w),
+    // Free the finger: the gap behind it and over its tip, with 45 degree ends, and a slit down each side.
+    P([[ft, zr], [back, zr - (back - ft)], [back, zt + HOOK.slit + back], [-0.1, zt + HOOK.slit], [-0.1, zt], [ft, zt]], x0, full),
+    P([[-0.1, zr], [back, zr], [back, zt + HOOK.slit + 0.1], [-0.1, zt + HOOK.slit + 0.1]], x0, sl),
+    P([[-0.1, zr], [back, zr], [back, zt + HOOK.slit + 0.1], [-0.1, zt + HOOK.slit + 0.1]], x0 + full - sl, sl),
+  ]);
 }
 
 // ---------------------------------------------------------------- strips (CableBuddy_Strips.py)
@@ -278,8 +286,7 @@ async function strip(T, d, labels, font, look = {}) {
       const text = String(labels[i] ?? '').trim();
       if (!text) continue;
       const cx = F.CX + (look.flip ? i - 2.5 : 2.5 - i) * F.PITCH;
-      // A hook tab sits behind the wall either side of some numbers; the numbers keep clear of its slits.
-      const room = Math.min(F.PITCH - (hookOffsets(d).length ? d.HookWidth + 2 * HOOK.slit + 1.0 : 2.5), 2 * (lf / 2 - Math.abs(cx - F.CX)) - 1.0);
+      const room = Math.min(F.PITCH - 2.5, 2 * (lf / 2 - Math.abs(cx - F.CX)) - 1.0);
       const turn = ((look.turn || 0) + (look.flip ? 180 : 0)) % 360, side = turn % 180 !== 0;
       // A sideways number runs up the strip, so its length must fit the strip's height around the number center.
       const tall = 2 * Math.min(F.ZC - z0, ztop - F.ZC) - 1.5;

@@ -703,7 +703,7 @@ test('the lid text: the original lettering by default, any text engraved, in 2 c
   assert.equal(lid.multiColor, true);
 });
 
-test('strip locks: the wedge seat grips only at the floor, the top hook clicks near the top, and both leave the key snap off', async () => {
+test('strip locks: the wedge seat grips only at the floor, the spring latch clicks into a hidden finger, and both leave the key snap off', async () => {
   const w = await loadManifold();
   const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
   const parts = async params => {
@@ -721,19 +721,27 @@ test('strip locks: the wedge seat grips only at the floor, the top hook clicks n
   // More grip presses harder.
   const tight = await parts({ StripLock: 1, WedgeGrip: 0.3 });
   assert(hit(tight.mod, tight.strip, 0) > 2 * hit(wdg.mod, wdg.strip, 0), 'more grip, more overlap');
-  // Top hook: seated free; lifted, the barb hits the recess roof (it has to flex the tab), and higher up it is clear.
+  // Spring latch: seated free; lifted, the bump has to push the finger back past its lip; higher up it is clear.
   const hk = await parts({ StripLock: 2 });
-  assert(hit(hk.mod, hk.strip, 0) < 0.005, 'hook: seated without touching');
-  assert(hit(hk.mod, hk.strip, 1) > 0.5, 'hook: pulled up 1 mm the barb catches');
-  for (let z = 4; z <= 16; z += 1) assert(hit(hk.mod, hk.strip, z) < 0.005, 'hook: free at lift ' + z);
-  assert(hit(hk.block, hk.fit, 0) < 0.005 && hit(hk.block, hk.fit, 1.5) > 0.3, 'the fit test has the same hook');
-  // The tab is cut free on both sides: two slits through the strip, open at its top.
+  assert(hit(hk.mod, hk.strip, 0) < 0.005, 'latch: seated without touching');
+  assert(hit(hk.mod, hk.strip, 1) > 0.5, 'latch: pulled up 1 mm the bump catches on the finger');
+  for (let z = 3.5; z <= 16; z += 0.5) assert(hit(hk.mod, hk.strip, z) < 0.005, 'latch: free at lift ' + z);
+  assert(hit(hk.block, hk.fit, 0) < 0.005 && hit(hk.block, hk.fit, 1) > 0.3, 'the fit test has the same latch');
+  // The strip face stays whole (owner: slits through the face were too intrusive): the strip only gains the bumps.
   const plain = await parts({ StripLock: 1 });
-  assert(plain.strip.volume() - hk.strip.volume() > 2 * 0.6 * 1.4 * 9, 'two slits through the strip');
+  assert.equal(hk.strip.genus(), 0, 'no slits through the strip');
+  assert(hk.strip.volume() > plain.strip.volume(), 'the latch strip is the plain strip plus its bumps');
+  // The finger is free: a gap behind it and over its tip, solid wall behind the gap, rooted below.
+  const probe = (y, z) => hk.mod.intersect(w.Manifold.cube([0.4, 0.1, 0.1]).translate([214.83 + 18.25 - 0.2, y, z])).volume() > 0.002;
+  const wall = 12.5 - (1.4 + 0.1 + 0.1);   // the +y pocket back
+  assert(probe(wall - 0.3, -5), 'the finger');
+  assert(!probe(wall - 2.0, -5), 'the gap behind the finger');
+  assert(probe(wall - 3.0, -5), 'solid wall behind the gap');
+  assert(probe(wall - 0.3, -11), 'the finger is rooted below');
   // With either lock the key carries no snap bump, and the case slots follow the thickest strip.
   const { derive, clampParams } = await import('../app/engine/params.mjs');
   assert.equal(derive(clampParams({ StripLock: 1 })).StripMaxThick, 1.4 + 1.0);
-  assert(Math.abs(derive(clampParams({ StripLock: 2, KeyCount: 0 })).StripMaxThick - (1.4 + 0.5)) < 1e-9);
+  assert(Math.abs(derive(clampParams({ StripLock: 2, KeyCount: 0 })).StripMaxThick - (1.4 + 0.5)) < 1e-9, 'the latch bump');
   // Old settings have no StripLock and keep the key snap.
   assert.equal(clampParams({}).StripLock, 0);
 });

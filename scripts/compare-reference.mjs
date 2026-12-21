@@ -2,6 +2,7 @@
 // Usage: node scripts/compare-reference.mjs "<path to the Cable Buddy v2 folder>"
 // For each part: volumes, and the volume of the symmetric difference (what is in one solid but not the other)
 // after lining the two up by their bounding boxes. The shapes match when that difference is near zero.
+// The last line counts the parts that differ; the exit code is 1 if any do.
 
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -34,25 +35,43 @@ async function compare(label, mine, rel, { alignBoxes = true } = {}) {
   const out = { label, mine: A.volume().toFixed(2), ref: B.volume().toFixed(2), onlyMine: ab.volume().toFixed(3), onlyRef: ba.volume().toFixed(3), sizeMine: size(sa), sizeRef: size(sb) };
   [A, B, ab, ba].forEach(x => x.delete());
   console.log(JSON.stringify(out));
+  results.push(out);
   return out;
 }
+const results = [];
 
-const cfg = { modules: { count: 1, orientation: 'portDown' }, strips: { enabled: true, start: 1, numbering: 'oddEven', style: 'twoColor', blanks: 1 }, caps: { f: 1, m: 1 }, fitTest: { enabled: true, gaps: [0.10, 0.15, 0.20, 0.25] }, case: { lanes: 0, clasps: 0 } };
-const t0 = Date.now();
-const r = await build(cfg, { previewOnly: true });
-console.log('preview build', Date.now() - t0, 'ms', r.ok ? '' : JSON.stringify(r.problems));
-const p = r.parts;
-await compare('module, design frame', p.module, 'source/meshes/RJ45 Module Blank - design position.stl', { alignBoxes: false });
-await compare('module, port side down', transformMesh(p.module, ORIENT.portDown), 'Module/RJ45 Module Blank.stl');
-const r2 = await build({ ...cfg, modules: { count: 1, orientation: 'portUp' } });
-const up = r2.plates.find(q => /port side up/.test(q.title)).entries[0].item.parts[0].mesh;
-await compare('module, port side up with support', up, 'Module/RJ45 Module Blank - port side up.stl');
-await compare('loop end cap F', p.capF, 'End Caps/Loop End Cap F.stl');
-await compare('loop end cap M (with support)', p.capM, 'End Caps/Loop End Cap M.stl');
-await compare('strip blank', transformMesh(p['strip:blank'].body, ORIENT.faceDown), 'Strips/Strip_Blank.stl');
-const odd = Object.keys(p).find(k => k.startsWith('strip:n1-'));
-await compare('strip 1-11 odd, engraved', transformMesh(p[odd].body, ORIENT.faceDown), 'Strips/Strip_01-11_odd.stl');
-await compare('fit test block', p.fitBlock, 'source/meshes/FitTest_Block - design position.stl', { alignBoxes: false });
-for (const s of p.fitStrips) await compare('fit strip ' + s.gap.toFixed(2), transformMesh(s, ORIENT.faceDown), 'Fit Test/FitTest_Strip_' + s.gap.toFixed(2) + '.stl');
-const n = p[odd].numbers;
-console.log('numbers inlay volume (strip 1-11)', n && toManifold(n).volume().toFixed(3));
+// Every part comes from a print build: the meshes that go into the 3MF, which is what the v2 files are.
+// The preview build is not used. It makes only the first module's two strips and no fit test, and it shows
+// loop end cap M as used, without its snap-off support.
+const built = async (label, cfg) => {
+  const t0 = Date.now(), r = await build(cfg);
+  console.log(label, Date.now() - t0, 'ms');
+  if (!r.ok) { console.error(JSON.stringify(r.problems)); process.exit(1); }
+  return r.parts;
+};
+// Stop with the part's name if the engine no longer makes it, rather than with a TypeError further on.
+const part = (parts, key) => {
+  if (parts[key] == null) { console.error('The build made no ' + key + '. It made: ' + Object.keys(parts).join(', ')); process.exit(1); }
+  return parts[key];
+};
+
+const cfg = { modules: { count: 1, orientation: 'portDown' }, strips: { enabled: true, start: 1, numbering: 'oddEven', style: 'twoColor', blanks: 1 }, caps: { f: 1, m: 1 }, fitTest: { enabled: true, gaps: [0.10, 0.15, 0.20, 0.25] }, case: { lanes: 0 } };
+const p = await built('print build', cfg);
+// The supported module is made only when modules print port side up, so it needs a build of its own.
+const pUp = await built('print build, port side up', { modules: { count: 1, orientation: 'portUp' }, strips: { enabled: false, blanks: 0 }, caps: { f: 0, m: 0 }, fitTest: { enabled: false }, case: { lanes: 0 } });
+
+await compare('module, design frame', part(p, 'module'), 'source/meshes/RJ45 Module Blank - design position.stl', { alignBoxes: false });
+await compare('module, port side down', transformMesh(part(p, 'module'), ORIENT.portDown), 'Module/RJ45 Module Blank.stl');
+await compare('module, port side up with support', transformMesh(part(pUp, 'moduleSupported'), ORIENT.backDown), 'Module/RJ45 Module Blank - port side up.stl');
+await compare('loop end cap F', part(p, 'capF'), 'End Caps/Loop End Cap F.stl');
+await compare('loop end cap M (with support)', part(p, 'capM'), 'End Caps/Loop End Cap M.stl');
+await compare('strip blank', transformMesh(part(p, 'strip:blank').body, ORIENT.faceDown), 'Strips/Strip_Blank.stl');
+const odd = part(p, 'strip:n1-3-5-7-9-11');
+await compare('strip 1-11 odd, engraved', transformMesh(odd.body, ORIENT.faceDown), 'Strips/Strip_01-11_odd.stl');
+await compare('fit test block', part(p, 'fitBlock'), 'source/meshes/FitTest_Block - design position.stl', { alignBoxes: false });
+for (const s of part(p, 'fitStrips')) await compare('fit strip ' + s.gap.toFixed(2), transformMesh(s, ORIENT.faceDown), 'Fit Test/FitTest_Strip_' + s.gap.toFixed(2) + '.stl');
+if (odd.numbers) { const n = toManifold(odd.numbers); console.log('numbers inlay volume (strip 1-11)', n.volume().toFixed(3)); n.delete(); }
+
+const off = results.filter(o => Number(o.onlyMine) > 0 || Number(o.onlyRef) > 0);
+console.log(off.length ? off.length + ' of ' + results.length + ' parts differ: ' + off.map(o => o.label).join('; ') : 'All ' + results.length + ' parts match.');
+process.exitCode = off.length ? 1 : 0;

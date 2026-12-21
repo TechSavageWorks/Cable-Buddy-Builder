@@ -703,7 +703,7 @@ test('the lid text: the original lettering by default, any text engraved, in 2 c
   assert.equal(lid.multiColor, true);
 });
 
-test('strip locks: the wedge seat grips only at the floor, the spring latch clicks in the center key channel, all work flipped, and none but the key snap has the snap', async () => {
+test('strip locks: the dovetail key holds by its keys alone, the spring latch clicks in the center key channel, all work flipped, and none but the key snap has the snap', async () => {
   const w = await loadManifold();
   const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
   const parts = async params => {
@@ -712,15 +712,15 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
     return { mod: man(r.parts.module), strip: man(r.parts['strip:n1-3-5-7-9-11'].body), block: man(r.parts.fitBlock), fit: man(r.parts.fitStrips[1]).translate([15, 0, 0]) };
   };
   const hit = (a, b, z) => a.intersect(b.translate([0, 0, z])).volume();
-  // Wedge seat: the pocket ends press into the strip ends at the floor and nowhere above the wedge.
-  const wdg = await parts({ StripLock: 1 });
-  assert.equal(wdg.mod.genus(), 1, 'the wedges join the module without making holes');
-  assert(hit(wdg.mod, wdg.strip, 0) > 0.01, 'the seated strip is gripped at the floor');
-  for (let z = 1; z <= 16; z += 1) assert(hit(wdg.mod, wdg.strip, z) < 0.005, 'wedge: free at lift ' + z);
-  assert(hit(wdg.block, wdg.fit, 0) > 0.01 && hit(wdg.block, wdg.fit, 2) < 0.005, 'the fit test has the same wedge');
-  // More grip presses harder.
-  const tight = await parts({ StripLock: 1, WedgeGrip: 0.3 });
-  assert(hit(tight.mod, tight.strip, 0) > 2 * hit(wdg.mod, wdg.strip, 0), 'more grip, more overlap');
+  // Dovetail key (owner, 0.1.31, in place of the Wedge seat): the keys alone, no snap bump on the strip, no snap
+  // track or lip in the channel and no wedges at the floor, so the strip is free at every lift, seated included.
+  const key = await parts({ StripLock: 1 }), snapParts = await parts({ StripLock: 0 });
+  assert.equal(key.mod.genus(), 1, 'nothing added to the module');
+  for (let z = 0; z <= 16; z += 1) assert(hit(key.mod, key.strip, z) < 0.005, 'dovetail key: free at lift ' + z);
+  for (let z = 0; z <= 4; z += 1) assert(hit(key.block, key.fit, z) < 0.005, 'dovetail key: the fit test is free at lift ' + z);
+  assert(key.strip.volume() < snapParts.strip.volume(), 'the key carries no snap bump');
+  assert(key.mod.volume() > snapParts.mod.volume(), 'the channel has no snap track cut behind it');
+  assert(hit(snapParts.mod, snapParts.strip, 1) > 0.01, 'the key snap does click (control)');
   // Spring latch: a bridge in the back of the center key channel, its ridge in a notch at the key's mid-height.
   // Seated free; lifted, the key back has to push the bridge back; once the key is above the ridge it is clear.
   const hk = await parts({ StripLock: 2 });
@@ -733,7 +733,7 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
   for (const z of [0, 1, 2, 3]) assert(Math.abs(hit(hk.mod, flip(hk.strip), z) - hit(hk.mod, hk.strip, z)) < 0.05, 'latch: flipped strip the same at lift ' + z);
   assert(hit(hk.block, hk.fit, 0) < 0.005 && hit(hk.block, hk.fit, 1) > 0.1, 'the fit test has the same latch');
   // The strip face stays whole: the strip only loses the notch in its key back.
-  const plain = await parts({ StripLock: 1 });
+  const plain = key;
   assert.equal(hk.strip.genus(), 0, 'no holes through the strip');
   assert(hk.strip.volume() < plain.strip.volume(), 'the latch strip is the plain strip less its key notch');
   assert.equal(hk.mod.genus(), 1 + 2, 'one bridge per pocket, held at both ends');
@@ -754,7 +754,8 @@ test('strip locks: the wedge seat grips only at the floor, the spring latch clic
   assert(!problems((await import('../app/engine/params.mjs')).clampParams({ StripLock: 2 })).some(p => p.key === 'StripLock'));
   // With either lock the key carries no snap bump, and the case slots follow the thickest strip.
   const { derive, clampParams } = await import('../app/engine/params.mjs');
-  assert.equal(derive(clampParams({ StripLock: 1 })).StripMaxThick, 1.4 + 1.0);
+  assert.equal(derive(clampParams({ StripLock: 1 })).StripMaxThick, 1.4 + 1.0, 'dovetail key: the key, no bump');
+  assert(problems(clampParams({ StripLock: 1, KeyCount: 0 })).some(p => p.key === 'StripLock'), 'the dovetail key lock needs keys');
   assert.equal(derive(clampParams({ StripLock: 2 })).StripMaxThick, 1.4 + 1.0, 'latch: the key, no bump');
   // The dovetail clip (lock 3, 0.1.28 to 0.1.29) is gone: saved settings with it get the spring latch.
   assert.equal(clampParams({ StripLock: 3 }).StripLock, 2);

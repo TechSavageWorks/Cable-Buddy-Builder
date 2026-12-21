@@ -42,12 +42,8 @@ export const PARAMS = [
   { key: 'KeyBump', group: 'key', label: 'Key snap height', def: 0.90, min: 0.00, max: 1.20, step: 0.05,
     help: 'How far the snap bump stands out from the back of the middle key. The channel is cut away behind the bump, so it slides down free and only clicks over a short lip at the bottom. The key lets the strip move out about 0.3 mm and the bump slope takes about 0.2 mm, so below 0.5 it never catches. 0.90 catches by about 0.4 mm, a firm click; taller holds harder but takes a harder push over the lip. 0 leaves the bump off.' },
 
-  { key: 'StripLock', group: 'lock', label: 'Lock', unit: '', def: 0, min: 0, max: 2, step: 1, choices: ['Key snap', 'Wedge seat', 'Spring latch'],
-    help: 'Key snap: a bump on the middle key (or on the strip back without keys) clicks over a lip near the bottom of the pocket. Wedge seat: like the module ends, the strip slides in free and the pocket ends close in over the last few millimeters, so it wedges tight on the floor and holds by friction. Spring latch: the center dovetail key holds the strip in, and the back of its channel is a spring bridge, held at the top and the bottom, whose ridge clicks into a notch in the key at mid-height. Needs a center key (Keys per strip 1 or 3). Lift the strip by its top or push it up from the slot underneath. Every lock works with the strip either way up and in either pocket.' },
-  { key: 'WedgeLength', group: 'lock', label: 'Wedge length', def: 3.0, min: 1.0, max: 6.0, step: 0.5, lock: 1,
-    help: 'How far above the pocket floor the dovetail ends start to close in. Longer is a gentler wedge.' },
-  { key: 'WedgeGrip', group: 'lock', label: 'Wedge grip', def: 0.15, min: 0.00, max: 0.30, step: 0.01, lock: 1,
-    help: 'How far each pocket end presses into the strip end at the floor. More holds harder and takes a harder push.' },
+  { key: 'StripLock', group: 'lock', label: 'Lock', unit: '', def: 0, min: 0, max: 2, step: 1, choices: ['Key snap', 'Dovetail key', 'Spring latch'],
+    help: 'Key snap: a bump on the middle key (or on the strip back without keys) clicks over a lip near the bottom of the pocket. Dovetail key: the dovetail keys alone hold the strip in, with no snap bump and nothing at the pocket floor; the strip slides down free and stays by the fit of its keys. Needs at least one key. Spring latch: the center dovetail key holds the strip in, and the back of its channel is a spring bridge, held at the top and the bottom, whose ridge clicks into a notch in the key at mid-height. Needs a center key (Keys per strip 1 or 3). Lift the strip by its top or push it up from the slot underneath. Every lock works with the strip either way up and in either pocket.' },
   { key: 'LatchCatch', group: 'lock', label: 'Latch catch', def: 0.12, min: 0.08, max: 0.30, step: 0.01, lock: 2,
     help: 'How far the ridge on the spring bridge reaches into the notch in the center key. More holds harder, but the short bridge must bend further, so go up in small steps.' },
 
@@ -130,6 +126,7 @@ export function problems(p) {
   if (p.StripEngrave > p.StripThick - 0.5) out.push({ key: 'StripEngrave', message: 'Leave at least 0.5 mm of strip behind the numbers.' });
   if (p.LoopWidth / 2 - p.LoopHole / 2 < 2) out.push({ key: 'LoopHole', message: 'Leave at least 2 mm of tab beside the hole: make the hole smaller or the tab wider.' });
   if (p.LoopReach - p.LoopHole / 2 < 2.5) out.push({ key: 'LoopReach', message: 'Leave at least 2.5 mm between the hole and the end cap: move the hole out or make it smaller.' });
+  if (Math.round(p.StripLock ?? 0) === 1 && !(Math.round(p.KeyCount) > 0)) out.push({ key: 'StripLock', message: 'The dovetail key lock needs keys: set Keys per strip to 1, 2 or 3.' });
   if (Math.round(p.StripLock ?? 0) === 2 && ![1, 3].includes(Math.round(p.KeyCount))) out.push({ key: 'StripLock', message: 'The spring latch sits in the center key channel: set Keys per strip to 1 or 3.' });
   if (p.PocketLipFlat >= d.PocketDepth) out.push({ key: 'PocketLipFlat', message: 'The flat floor strip must be narrower than the pocket depth.' });
   return out;

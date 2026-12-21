@@ -169,41 +169,11 @@ function snapTrack(T, d, xc, y, tc, zc, ztop) {
 
 // ---------------------------------------------------------------- strip locks
 // How a strip is held down in its pocket (StripLock): 0 the snap bump (on the middle key, or on the strip back
-// without one), 1 a wedge seat, 2 a spring latch. Owner asked for the last two as choices beside the snap.
-export const LOCKS = ['snap', 'wedge', 'hook'];
+// without one), 1 the dovetail keys alone (no snap bump, nothing at the floor; owner replaced the 0.1.25 Wedge seat
+// with it), 2 a spring latch.
+export const LOCKS = ['snap', 'key', 'hook'];
 export const lockOf = d => LOCKS[Math.round(d.StripLock ?? 0)] || 'snap';
-export const hasWedge = d => Math.round(d.StripLock ?? 0) === 1;
 export const hasLatch = d => Math.round(d.StripLock ?? 0) === 2;
-
-// Wedge seat, after the module ends: the end joint slides to a stop and a wedge at the bottom pulls it tight, so it
-// holds by friction. Here the pocket's dovetail ends close in over the last WedgeLength above the floor, from the
-// strip end gap at the top of the wedge to WedgeGrip of overlap at the floor. The strip slides in free and wedges
-// tight as it reaches the floor. a is the end's back corner, b where it meets the outside, c any point inside the
-// pocket, ys the pocket's open face, s its side (+1: opens to +y).
-function wedge(T, d, a, b, c, ys, s, zf) {
-  const { Manifold } = T.w;
-  const u = [b[0] - a[0], b[1] - a[1]], len = Math.hypot(...u), n0 = [u[1] / len, -u[0] / len];
-  const n = n0[0] * (c[0] - a[0]) + n0[1] * (c[1] - a[1]) > 0 ? n0 : [-n0[0], -n0[1]];   // into the pocket
-  // The end face from the pocket back to its open face (past it the strip has no face to wedge).
-  const at = y => { const t = (y - a[1]) / (b[1] - a[1]); return [a[0] + t * u[0], y]; };
-  const p0 = at(a[1] - s * 0.05), p1 = at(ys);
-  const off = (p, k) => [p[0] + n[0] * k, p[1] + n[1] * k];
-  const w = d.StripGap + d.WedgeGrip, top = zf + d.WedgeLength;
-  const pts = [];
-  for (const p of [p0, p1]) {
-    const o = off(p, -0.05), i = off(p, w);
-    pts.push([...o, zf], [...i, zf], [...o, top]);
-  }
-  return T.k(Manifold.hull(pts));
-}
-function moduleWedges(T, d) {
-  const L = d.PocketLength, slope = d.DovetailSlope, depth = d.PocketDepth, zf = F.BACK_Z + d.PocketFloor, out = [];
-  for (const [surface, s] of F.SURFACES) {
-    const yb = surface - s * depth, yo = surface + s * F.OVERSHOOT, run = slope * (depth + F.OVERSHOOT);
-    for (const e of [1, -1]) out.push(wedge(T, d, [F.CX + e * L / 2, yb], [F.CX + e * (L / 2 - run), yo], [F.CX, yb], surface, s, zf));
-  }
-  return T.union(out);
-}
 
 // Spring latch (owner: a bridge spring, centered, in the dovetail the center key slides down, so the dovetail
 // holds the strip in and the spring in it holds the strip down). The back of the center key channel is a thin bridge, freed by a slit down each side and a gap behind it and joined to the wall at the top
@@ -368,15 +338,6 @@ function fitBlock(T, d) {
     cuts.push(T.prismYZ([[yi, floor], [yo, floor], [yo, floor - leg]], cx - half, 2 * half));
   }
   block = T.k(block.subtract(T.union(cuts)));
-  if (hasWedge(d)) {
-    const { PB_BACK: pb, PB_OUT: po } = fitDims(d), yb = YS - depth, yo = YS + F.OVERSHOOT;
-    const ends = [];
-    for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) for (const e of [1, -1]) {
-      const m = ([x, y]) => [s * x, s * y];
-      ends.push(wedge(T, d, m([cx + e * pb, yb]), m([cx + e * po, yo]), m([cx, yb]), s * YS, s, floor));
-    }
-    block = T.k(block.add(T.union(ends)));
-  }
   if (hasLatch(d) && keyOffsets(d).length) {
     const ridges = [];
     for (const cx of [-FIT.CX, FIT.CX]) for (const s of [1, -1]) ridges.push(latchRidge(T, d, s * cx, s * (YS - depth), s, floor + d.StripHeight / 2, floor));
@@ -428,7 +389,6 @@ export async function buildParts(wasm, font, params, request) {
     if (request.module || request.moduleSupported) {
       const base = T.k(await baseMesh(wasm, 'module-x12.stl'));
       let mod = T.k(base.subtract(moduleCuts(T, d)));
-      if (hasWedge(d)) mod = T.k(mod.add(moduleWedges(T, d)));
       if (hasLatch(d) && keyOffsets(d).includes(0)) mod = T.k(mod.add(T.union(F.SURFACES.map(([surface, s]) => latchRidge(T, d, F.CX, surface - s * d.PocketDepth, s, F.ZC, F.BACK_Z + d.PocketFloor)))));
       if (request.module) out.module = plain(mod);
       if (request.moduleSupported) out.moduleSupported = plain(T.k(mod.add(tongueSupport(T, d.TongueSupportWall))));

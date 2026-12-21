@@ -10,21 +10,19 @@ def rr(box, rad, fill): d.rounded_rectangle([r(box[0]), r(box[1]), r(box[2]), r(
 
 # background tile
 rr((24, 24, 1000, 1000), 210, (29, 33, 48, 255))
-# three cables coming down into the ports
 cab = [(255, 196, 61), (94, 207, 177), (240, 108, 96)]
 xs = [312, 512, 712]
-for x, c in zip(xs, cab):
-    rr((x - 34, 0 + 24, x + 34, 400), 30, c)          # cable
-    rr((x - 62, 330, x + 62, 470), 24, c)             # plug boot
 # module body (purple) with the port face
 rr((132, 430, 892, 812), 70, (94, 67, 183, 255))
 # ports: RJ45 openings with the latch notch
 for x in xs:
     rr((x - 78, 470, x + 78, 600), 16, (20, 22, 32, 255))
     rr((x - 30, 596, x + 30, 630), 10, (20, 22, 32, 255))
-# plugs sitting in the ports (the cable color shows inside)
+# three cables coming down into the ports, drawn last so nothing crosses them: each cable, its plug boot and the
+# plug in the port are one unbroken shape in the cable color
 for x, c in zip(xs, cab):
-    rr((x - 58, 470, x + 58, 560), 12, c)
+    rr((x - 34, 0 + 24, x + 34, 400), 30, c)          # cable
+    rr((x - 62, 330, x + 62, 560), 24, c)             # plug boot and plug
 # number strip with the port numbers
 rr((172, 664, 852, 772), 26, (245, 244, 250, 255))
 try:

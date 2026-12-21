@@ -192,11 +192,12 @@ export function dividerHoldDown(wasm, mesh) {
   return withScope(wasm, (k, made) => {
     const D = DIVIDER, orig = toManifold(wasm, mesh, made), bb = orig.boundingBox();
     const floor = bb.max[0], top = floor - bb.min[0], z0 = bb.min[2] - 1, z1 = bb.max[2] + 1;
-    // Boxes from v0 to v1 above the floor and |y| from y0 to y1, through the divider, on both sides.
-    const sides = (y0, y1, v0, v1) => [y0, -y1].map(y => cube(wasm, k, floor - v1, floor - v0, y, y + y1 - y0, z0, z1));
+    // Boxes from v0 to v1 above the floor and |y| from y0 to y1, on both sides: through the divider (to cut), or exactly
+    // its thickness (to add).
+    const sides = (y0, y1, v0, v1, za = z0, zb = z1) => [y0, -y1].map(y => cube(wasm, k, floor - v1, floor - v0, y, y + y1 - y0, za, zb));
     const [a, c] = D.slit, r = (c - a) / 2, end = D.slitTop - r;
     // Close the old slits above the new slit ends, then cut the new slits, each with a round end.
-    let m = k(orig.add(k(wasm.Manifold.union(sides(D.oldSlit[0] - 0.05, D.oldSlit[1] + 0.05, end, D.oldSlitTop + 0.5)))));
+    let m = k(orig.add(k(wasm.Manifold.union(sides(D.oldSlit[0] - 0.05, D.oldSlit[1] + 0.05, end, D.oldSlitTop + 0.5, bb.min[2], bb.max[2])))));
     const ends = [a + r, -(a + r)].map(y => k(k(wasm.Manifold.cylinder(z1 - z0, r, r, 64)).translate([floor - end, y, z0])));
     m = k(m.subtract(k(wasm.Manifold.union([...sides(a, c, -1, end), ...ends]))));
     // The top corners, and the chamfer at the new ones (each outline counterclockwise: a cross section keeps only those).

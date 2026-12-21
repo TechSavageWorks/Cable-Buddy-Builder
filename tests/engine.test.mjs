@@ -692,6 +692,9 @@ test('the lane divider keeps its grip bumps under the hold-down, and its fingers
   assert.equal(dv.genus(), 1, 'one hole, the fingertip hole');
   assert(Math.abs(b.max[1] - b.min[1] - 32.3) < 0.01, 'width across the bumps ' + (b.max[1] - b.min[1]));
   assert(Math.abs(b.max[0] - b.min[0] - 29.4) < 0.01, 'height ' + (b.max[0] - b.min[0]));
+  // Still a flat 2 mm plate on the bed, like the original: its outline the same at every z.
+  assert(Math.abs(b.min[2]) < 1e-6 && Math.abs(b.max[2] - 2) < 1e-6, 'thickness ' + b.min[2] + '..' + b.max[2]);
+  assert(Math.abs(dv.volume() - 2 * dv.slice(1).area()) < 0.05, 'a plate of one outline ' + dv.volume() + ' vs ' + 2 * dv.slice(1).area());
   // The solid across the divider at height v above the floor, as [y0, y1] pieces.
   const across = (m, v) => m.slice(1).intersect(wasm.CrossSection.square([0.02, 100]).translate([floor - v - 0.01, -50])).toPolygons()
     .map(p => { const ys = p.map(q => q[1]); return [Math.min(...ys), Math.max(...ys)]; }).sort((p, q) => p[0] - q[0]);

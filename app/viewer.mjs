@@ -144,6 +144,7 @@ export class Viewer {
 
   clear() {
     for (const o of [...this.group.children]) { this.group.remove(o); dispose(o); }
+    if (this.outline) this.outline.visible = false;
     this.plates = null;
   }
 
@@ -157,6 +158,7 @@ export class Viewer {
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide, polygonOffset: !host, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const o = new THREE.Mesh(g, m);
+    o.userData.src = mesh;
     if (matrix) { o.matrixAutoUpdate = false; o.matrix.copy(matrix); }
     return o;
   }
@@ -180,8 +182,9 @@ export class Viewer {
 
   // Cross section: axis 'off', 'x', 'y' or 'z'; cut in percent of the shown parts' size along it, taken when the
   // parts were drawn, so moving a slider does not move the plane. The half nearer the camera when the axis is picked
-  // is cut away, so the cut face looks at you; flip keeps that half instead. Inside a cut part its back faces show in a flat, darker color, so the
-  // cut face reads as solid; an open part shows its own walls the same way.
+  // is cut away, so the cut face looks at you; flip keeps that half instead. Inside a cut part its back faces show
+  // hatched in the section color, so the cut face reads as solid and stands out from the part (owner: the cut must be
+  // clearly visible, also on gray parts), and an outline is traced where the plane meets each part.
   setSection(section) {
     const axis = section.axis ?? this.section.axis;
     if (axis !== this.section.axis || this.section.keepHigh === undefined) {
@@ -203,8 +206,7 @@ export class Viewer {
       if (!o.isMesh) continue;
       let cap = o.children.find(c => c.userData.cap);
       if (on && !cap) {
-        const color = o.material.color.clone().multiplyScalar(0.55);
-        cap = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, clippingPlanes: [this.clip] }));
+        cap = new THREE.Mesh(o.geometry, sectionFill(o.material.color, this.clip));
         cap.userData.cap = true; o.add(cap);
       }
       if (cap) cap.visible = on;
@@ -213,7 +215,44 @@ export class Viewer {
         o.material.side = side; o.material.clippingPlanes = on ? [this.clip] : null; o.material.needsUpdate = true;
       }
     }
+    this.traceSection(on);
     this.dirty = true;
+  }
+
+  // The outline of the cut: where the plane crosses each part's triangles, in world space, drawn over the hatch.
+  traceSection(on) {
+    if (!this.outline) {
+      this.outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: SECTION.line }));
+      this.outline.renderOrder = 2; this.scene.add(this.outline);
+    }
+    this.outline.visible = on && this.mode === 'assembly';
+    if (!this.outline.visible) return;
+    const { normal: n, constant: c } = this.clip, pts = [];
+    for (const o of this.group.children) {
+      const src = o.userData.src;
+      if (!o.isMesh || !src) continue;
+      const e = o.matrixWorld.elements, P = src.positions, nv = P.length / 3, w = new Float32Array(nv * 3), d = new Float32Array(nv);
+      for (let v = 0; v < nv; v++) {
+        const x = P[3 * v], y = P[3 * v + 1], z = P[3 * v + 2];
+        const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14];
+        w[3 * v] = X; w[3 * v + 1] = Y; w[3 * v + 2] = Z; d[v] = n.x * X + n.y * Y + n.z * Z + c;
+      }
+      const I = src.indices;
+      for (let f = 0; f < I.length; f += 3) {
+        let hits = 0;
+        for (let k = 0; k < 3 && hits < 2; k++) {
+          const a = I[f + k], b = I[f + (k + 1) % 3], da = d[a], db = d[b];
+          if ((da < 0) === (db < 0)) continue;
+          const t = da / (da - db);
+          pts.push(w[3 * a] + t * (w[3 * b] - w[3 * a]), w[3 * a + 1] + t * (w[3 * b + 1] - w[3 * a + 1]), w[3 * a + 2] + t * (w[3 * b + 2] - w[3 * a + 2]));
+          hits++;
+        }
+        if (hits === 1) pts.length -= 3;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+    this.outline.geometry.dispose(); this.outline.geometry = g;
   }
 
   // The same parts in new places (a slider moved): set each one's matrix. False when the parts differ.
@@ -226,6 +265,7 @@ export class Viewer {
       if (it.matrix) o.matrix.set(...it.matrix); else o.matrix.identity();
     });
     this.group.updateMatrixWorld(true);
+    if (this.section.axis !== 'off') this.traceSection(true);
     this.dirty = true;
     return true;
   }
@@ -318,6 +358,18 @@ function frameRing(W, D, color) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(w, d, t), m); bar.position.set(x, y, -0.55); g.add(bar);
   }
   return g;
+}
+
+// Cross section colors: the cut face is the part color pulled towards SECTION.hot and hatched with darker stripes
+// (in screen space, so they keep their spacing at any zoom); the outline is SECTION.line.
+const SECTION = { hot: new THREE.Color('#ff6a2b'), mix: 0.6, line: '#d91e18', stripe: 9.0, dark: 0.6 };
+function sectionFill(partColor, plane) {
+  const m = new THREE.MeshBasicMaterial({ color: partColor.clone().lerp(SECTION.hot, SECTION.mix), side: THREE.BackSide, clippingPlanes: [plane] });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
+      `#include <dithering_fragment>\n  if (mod(gl_FragCoord.x - gl_FragCoord.y, ${SECTION.stripe.toFixed(1)}) < 3.0) gl_FragColor.rgb *= ${SECTION.dark};`);
+  };
+  return m;
 }
 
 function dispose(o) {

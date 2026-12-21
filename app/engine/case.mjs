@@ -126,9 +126,19 @@ export function holdDownBoxes(lanes, baseBounds, lidBounds, stripHeight) {
   return out;
 }
 
-// Lane dividers stand in a lane (their print x is up the lane, from the floor at x -15.07; y is across it). With the
-// hold-down they lose the corners that would meet its ribs.
-export const DIVIDER_NOTCH = Object.freeze({ x: STORE.floor + STORE.moduleHeight + STORE.holdClear - 0.3 - STORE.floor - 15.07, y: 31.8 / 2 - STORE.holdRib[1] - 0.3 });
+// Lane dividers (parts/case/lane-divider.stl) stand in a lane bumps down. In print position x runs from the divider's
+// top at its low x to the floor at its high x (height above the floor: v = high x - x), y is across the lane and z is
+// its 2 mm thickness. Near each side a slit (|y| 12.5 to 13.5) runs up from the floor to 20 mm and frees a springy
+// finger 2.2 mm wide; a bump on it, 1.5 to 6.5 mm up, presses 0.25 mm into the 8 mm lane wall. The hold-down ribs
+// (holdRib in from the lane walls: 12.7 to 13.9 mm from the lane middle) come down to 17.5 mm, below the fingers'
+// roots. So with the hold-down the divider loses its top corners from 0.3 mm under the ribs and 0.3 mm in from them
+// (notch, notchY), with a chamfer at the new corners; the slits end at slitTop, so the fingers hang from the part below
+// the ribs, and are wider (slit), so the shorter fingers, 1.55 mm wide, press about as hard as the original ones
+// (bending stiffness goes with width cubed over length cubed). The bumps are not touched.
+export const DIVIDER = Object.freeze({
+  notch: STORE.moduleHeight + STORE.holdClear - 0.3, notchY: 31.8 / 2 - STORE.holdRib[1] - 0.3, chamfer: 1,
+  slit: [12.5, 14.15], slitTop: 15.2, oldSlit: [12.5, 13.5], oldSlitTop: 20,
+});
 
 const toManifold = (wasm, mesh, made) => {
   const m0 = new wasm.Mesh({ numProp: 3, vertProperties: Float32Array.from(mesh.positions), triVerts: Uint32Array.from(mesh.indices) });
@@ -177,11 +187,25 @@ export function caseLidHoldDown(wasm, mesh, base, lanes, stripHeight) {
   });
 }
 
+// The lane divider for the hold-down (see DIVIDER).
 export function dividerHoldDown(wasm, mesh) {
   return withScope(wasm, (k, made) => {
-    const n = DIVIDER_NOTCH, m = toManifold(wasm, mesh, made);
-    const cut = k(wasm.Manifold.union([cube(wasm, k, n.x, 40, n.y, 40, -1, 10), cube(wasm, k, n.x, 40, -40, -n.y, -1, 10)]));
-    return toMesh(k(m.subtract(cut)));
+    const D = DIVIDER, orig = toManifold(wasm, mesh, made), bb = orig.boundingBox();
+    const floor = bb.max[0], top = floor - bb.min[0], z0 = bb.min[2] - 1, z1 = bb.max[2] + 1;
+    // Boxes from v0 to v1 above the floor and |y| from y0 to y1, on both sides: through the divider (to cut), or exactly
+    // its thickness (to add).
+    const sides = (y0, y1, v0, v1, za = z0, zb = z1) => [y0, -y1].map(y => cube(wasm, k, floor - v1, floor - v0, y, y + y1 - y0, za, zb));
+    const [a, c] = D.slit, r = (c - a) / 2, end = D.slitTop - r;
+    // Close the old slits above the new slit ends, then cut the new slits, each with a round end.
+    let m = k(orig.add(k(wasm.Manifold.union(sides(D.oldSlit[0] - 0.05, D.oldSlit[1] + 0.05, end, D.oldSlitTop + 0.5, bb.min[2], bb.max[2])))));
+    const ends = [a + r, -(a + r)].map(y => k(k(wasm.Manifold.cylinder(z1 - z0, r, r, 64)).translate([floor - end, y, z0])));
+    m = k(m.subtract(k(wasm.Manifold.union([...sides(a, c, -1, end), ...ends]))));
+    // The top corners, and the chamfer at the new ones (each outline counterclockwise: a cross section keeps only those).
+    const n = D.notchY, h = D.chamfer;
+    const corner = s => { const p = [[top - h, n], [top - h, n + 1], [top + 1, n + 1], [top + 1, n - h], [top, n - h]].map(([v, y]) => [floor - v, s * y]); return s > 0 ? p : p.reverse(); };
+    const chamfers = k(k(k(new wasm.CrossSection([corner(1), corner(-1)])).extrude(z1 - z0)).translate([0, 0, z0]));
+    m = k(m.subtract(k(wasm.Manifold.union([...sides(n, n + 40, D.notch, top + 1), chamfers]))));
+    return toMesh(m);
   });
 }
 

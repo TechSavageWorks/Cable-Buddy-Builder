@@ -664,12 +664,53 @@ test('the closed lid holds modules, attachments, strips and dividers down to 0.5
         assert(s > 0.45 && s < 0.65, lanes + ': strips lift ' + s);
         for (const open of [5, 15, 30, 60, 90, 120, 150, 180]) assert(place(lid, lidMatrix(bb, lb, open)).intersect(mods.add(strips)).volume() < 0.01, lanes + ': lid swing ' + open);
       } else assert(m > 10, lanes + ': without the hold-down the modules lift ' + m);   // negative control: the original case
-      // A divider stood in a lane: the notched one clears the ribs, the original would not.
-      const [a, b] = L.lanes[0], stand = dv => dv.transform([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1]).translate([30, (a + b) / 2, STORE.floor + 15.07]);
-      assert(shut.intersect(stand(man(r.divider))).volume() < 0.01 && base.intersect(stand(man(r.divider))).volume() < 0.01, lanes + ': divider');
+      // A divider stood in a lane bumps down (its floor end is its high print x): it clears the lid, ribs and all, and
+      // touches the base only where its bumps press into the lane walls, below their 8 mm top. The original divider
+      // would meet the ribs.
+      const [a, b] = L.lanes[0], stand = dv => dv.transform([0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 30, (a + b) / 2, STORE.floor + dv.boundingBox().max[0], 1]);
+      const dv = stand(man(r.divider)), grip = base.intersect(dv), gb = grip.boundingBox();
+      assert(shut.intersect(dv).volume() < 0.01, lanes + ': the divider clears the lid');
+      assert(grip.volume() > 5 && grip.volume() < 7, lanes + ': the divider bumps press the lane walls ' + grip.volume());
+      assert(gb.min[2] > STORE.floor + 0.5 && gb.max[2] < STORE.floor + 8, lanes + ': only the bumps touch the walls ' + gb.min[2] + '..' + gb.max[2]);
       if (holdDown) assert(shut.intersect(stand(rawDivider)).volume() > 5, lanes + ': negative control, the old divider meets the ribs');
     }
   }
+});
+
+test('the lane divider keeps its grip bumps under the hold-down, and its fingers hang from below the ribs', async () => {
+  const { buildView } = await import('../app/engine/build.mjs');
+  const { DIVIDER } = await import('../app/engine/case.mjs');
+  const { man } = await viewTools();
+  const wasm = await loadManifold(), { Manifold } = wasm;
+  const raw = plain(parseStl(await readAsset('../../parts/case/lane-divider.stl')));
+  const off = await buildView({ case: { lanes: 3, holdDown: false } }, 'case');
+  assert.equal(meshVolume(off.divider).toFixed(3), meshVolume(raw).toFixed(3), 'without the hold-down: the original divider');
+  const r = await buildView({ case: { lanes: 3, holdDown: true } }, 'case');
+  assert(isClosed(r.divider), 'closed mesh');
+  const dv = man(r.divider), orig = man(raw), b = dv.boundingBox(), floor = b.max[0];
+  assert.equal(dv.decompose().length, 1, 'one piece: no loose fingers');
+  assert.equal(dv.genus(), 1, 'one hole, the fingertip hole');
+  assert(Math.abs(b.max[1] - b.min[1] - 32.3) < 0.01, 'width across the bumps ' + (b.max[1] - b.min[1]));
+  assert(Math.abs(b.max[0] - b.min[0] - 29.4) < 0.01, 'height ' + (b.max[0] - b.min[0]));
+  // Still a flat 2 mm plate on the bed, like the original: its outline the same at every z.
+  assert(Math.abs(b.min[2]) < 1e-6 && Math.abs(b.max[2] - 2) < 1e-6, 'thickness ' + b.min[2] + '..' + b.max[2]);
+  assert(Math.abs(dv.volume() - 2 * dv.slice(1).area()) < 0.05, 'a plate of one outline ' + dv.volume() + ' vs ' + 2 * dv.slice(1).area());
+  // The solid across the divider at height v above the floor, as [y0, y1] pieces.
+  const across = (m, v) => m.slice(1).intersect(wasm.CrossSection.square([0.02, 100]).translate([floor - v - 0.01, -50])).toPolygons()
+    .map(p => { const ys = p.map(q => q[1]); return [Math.min(...ys), Math.max(...ys)]; }).sort((p, q) => p[0] - q[0]);
+  const near = (got, want) => got.length === want.length && got.every((s, i) => Math.abs(s[0] - want[i][0]) < 0.02 && Math.abs(s[1] - want[i][1]) < 0.02);
+  const [a, c] = DIVIDER.slit, n = DIVIDER.notchY;
+  // The bumps: the outer edge up to 8.5 mm is the original's, 32.3 mm across on the flat of the bumps.
+  const outer = m => m.intersect(Manifold.union([Manifold.cube([9, 2, 4]).translate([floor - 8.5, 15.5, -1]), Manifold.cube([9, 2, 4]).translate([floor - 8.5, -17.5, -1])])).volume();
+  assert(Math.abs(outer(dv) - outer(orig)) < 0.01, 'bumps unchanged');
+  assert(near(across(dv, 4), [[-16.15, -c], [-a, a], [c, 16.15]]), '4 mm up: the bumps on the fingers ' + JSON.stringify(across(dv, 4)));
+  assert(near(across(dv, 12), [[-15.7, -c], [-a, a], [c, 15.7]]), '12 mm up: fingers 1.55 mm, slits 1.65 mm ' + JSON.stringify(across(dv, 12)));
+  assert(near(across(dv, 16.5), [[-15.7, 15.7]]), 'the fingers join the divider under the ribs ' + JSON.stringify(across(dv, 16.5)));
+  assert(near(across(dv, 27), [[-n, n]]), 'top corners clear of the ribs ' + JSON.stringify(across(dv, 27)));
+  assert(near(across(dv, 29), [[-n + 0.6, n - 0.6]]), 'chamfered new corners ' + JSON.stringify(across(dv, 29)));
+  // Negative control: the 0.1.22 notch (top corners taken off the wrong end) cut the bumps away.
+  const wrong = orig.subtract(Manifold.union([Manifold.cube([20, 20, 4]).translate([floor - 12.2, n, -1]), Manifold.cube([20, 20, 4]).translate([floor - 12.2, -n - 20, -1])]));
+  assert(!near(across(wrong, 4), across(dv, 4)) && wrong.boundingBox().max[1] - wrong.boundingBox().min[1] < 32, 'negative control');
 });
 
 test('the lid text: the original lettering by default, any text engraved, in 2 colors or none', async () => {

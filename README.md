@@ -53,7 +53,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 ### Print
 - **Assembled view** in your colors. **Show** picks what to look at: the module chain, the case, the case hinge test, the strip fit test, every number strip, or any one attachment, so every part that can print can be looked at before it is printed. In the module chain, **Module** picks the RJ45 module, the SFP long module or the SFP and LC long module. **Tongue end** and **Slot end** fit any end cap, long end cap, SFP short part or hanger, or an adapter with a second module beyond it. The **Strips** and **Numbers** chips show or hide the number strips.
 - **Move the parts.** In the case and hinge test, drag **Lid** to open and close the lid on its hinge, or click **Closed** to shut it. In the case, a clasp sits on each lock, hinged on the lid, and **Lid** works them too: dragging it up first swings the clasps open off the base pins, then opens the lid; dragging it back shuts the lid and snaps the clasps. In the module chain, drag **Ends out** to slide the end caps and other end parts off their joints, and **Strips out** to slide the strips out of their pockets; **Strips out** works in the strip fit test too.
-- **Cross section.** Pick **Section** in the Assembled view to cut every part open: **Across (X)**, **Front to back (Y)** or **Level (Z)**. Drag **Cut** to move the cut through the parts, and click **Flip side** to keep the other half. The half nearer you is cut away, and the cut faces show in a darker shade, so you can see how the strips, keys, latches and joints sit inside.
+- **Cross section.** Pick **Section** in the Assembled view to cut every part open: **Across (X)**, **Front to back (Y)** or **Level (Z)**. Drag **Cut** to move the cut through the parts, and click **Flip side** to keep the other half. The half nearer you is cut away. The cut faces are hatched in orange with a red outline where each part meets the cut, so you can see how the strips, keys, latches and joints sit inside, whatever the part colors.
 - **Colors for every part:** a color for each group (modules and caps, strips, numbers, case, attachments, fit test) and, under **Each part**, for each kind of part on its own. Each different color is one filament in the 3MF, with flush volumes worked out for every pair.
 - **Print plates view** with one plate per part group, in neat rows that share one left edge, centered on the bed and clear of the keep-clear corner and the prime tower.
 - **Open in Bambu Studio** opens the project straight in Bambu Studio with no save dialog. The file is kept in `Documents\Cable Buddy Builder`, named after what is in it, and never overwrites an earlier one. If Bambu Studio is not in its usual place, the app asks you to find `bambu-studio.exe` once.
@@ -71,7 +71,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <details>
 <summary><b>Cross section</b></summary>
 <br>
-<img src="docs/images/section.png" alt="The module chain cut open front to back with Section set to Front to back (Y): the half nearer the viewer is cut away and the cut walls show in a darker shade" width="900">
+<img src="docs/images/section.png" alt="The module chain cut open front to back with Section set to Front to back (Y): the half nearer the viewer is cut away and the cut walls are hatched in orange with a red outline" width="900">
 </details>
 
 <details>

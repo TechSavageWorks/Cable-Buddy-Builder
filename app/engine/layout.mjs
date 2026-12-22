@@ -1,6 +1,6 @@
 // Plate layout, after Cable Buddy v2/source/plate_pack.py and MakerWorld Profile/make_profile.py:
 // parts in rows from the front of the bed, clear of the bed edges, of the X1/P1 blocked front-left corner
-// (Bambu checks it against each part's outline, so the whole outline box keeps clear) and, on multi-color
+// (check the projected outline for a large case with protruding mounts) and, on multi-color
 // plates, of a spot for the prime tower at the back right.
 
 import { bounds, transformMesh } from './mesh.mjs';
@@ -152,6 +152,47 @@ function placeAlone(item, printer, blocks) {
   return best ? [best.entry] : null;
 }
 
+// A case mount can set the left edge of the box without reaching its front corner.
+// Keep the usual 1.5 mm clearance around every projected triangle. Also require
+// a line separating the entire convex outline from the corner expanded by 1 mm.
+// For each vertex, dx * slope + dy > 0 bounds a positive separating slope.
+// If there is no common slope, even an empty recess might cross the slicer's hull.
+function shellClearsCorner(entry, printer) {
+  const { item, x, y } = entry;
+  if (item.parts.length !== 1 || !['caseBase', 'caseLid'].includes(item.parts[0].colorKey)) return false;
+  if (printer.blocked.length !== 1) return false;
+  const [left, front, right, back] = printer.blocked[0];
+  if (left !== 0 || front !== 0) return false;
+  const { positions: p, indices } = item.parts[0].mesh;
+  const dx = x - right, dy = y - back, gap = printer.blockedClear;
+  let minSlope = 0, maxSlope = Infinity;
+  for (let i = 0; i < p.length; i += 3) {
+    const u = p[i] + dx - 1, v = p[i + 1] + dy - 1;
+    if (u <= 0 && v <= 0) return false;
+    if (u < 0) maxSlope = Math.min(maxSlope, -v / u);
+    if (v < 0) minSlope = Math.max(minSlope, -v / u);
+  }
+  if (!(maxSlope > minSlope + 1e-5)) return false;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = 3 * indices[i], b = 3 * indices[i + 1], c = 3 * indices[i + 2];
+    if (Math.min(p[a], p[b], p[c]) + dx < gap &&
+        Math.min(p[a + 1], p[b + 1], p[c + 1]) + dy < gap) return false;
+  }
+  return true;
+}
+
+// Try one clockwise turn at the back right, with the original print face down.
+// Only a single shell without a prime tower can use this placement.
+function placeWideShell(item, printer) {
+  const [W, D] = printer.bed;
+  if (item.d > W - 2 || item.w > D - 2) return null;
+  const clockwise = [[0, 1, 0], [-1, 0, 0], [0, 0, 1]];
+  const parts = item.parts.map(p => ({ ...p, mesh: transformMesh(p.mesh, clockwise) }));
+  const it = { ...item, parts, w: item.d, d: item.w, rotated: true };
+  const entry = { item: it, x: W - 1 - it.w / 2, y: D - 1 - it.d / 2 };
+  return shellClearsCorner(entry, printer) ? [entry] : null;
+}
+
 // A free spot for the prime tower (make_profile.py tower_spot): back right first.
 export function towerSpot(entries, printer) {
   const [W, D] = printer.bed, [w, d] = TOWER, m = TOWER_MARGIN;
@@ -180,6 +221,10 @@ export function layoutPlates(groups, printer = PRINTERS.bambu256) {
     if (!packed) packed = items.map(it => {
       const plate = placeAlone(it, printer, blocks);
       if (plate) return plate;
+      if (items.length === 1 && !g.multiColor) {
+        const wide = placeWideShell(it, printer);
+        if (wide) return wide;
+      }
       const reason = g.multiColor ? ' and the prime tower' : '';
       const advice = g.multiColor ? 'Try one color.' : 'Try fewer lanes or Auto for the spare strip slots.';
       throw new PlateFitError(it.name + ' needs more space on this ' + printer.bed.join(' x ') +
@@ -204,7 +249,11 @@ export function checkPlates(plates, printer = PRINTERS.bambu256) {
       const r = [b.lo[0] + e.x, b.lo[1] + e.y, b.hi[0] + e.x, b.hi[1] + e.y];
       if (Math.abs(b.lo[2]) > 1e-4) issues.push(p.title + ': ' + e.item.name + ' does not sit on the bed');
       if (r[0] < 0.5 || r[1] < 0.5 || r[2] > W - 0.5 || r[3] > D - 0.5) issues.push(p.title + ': ' + e.item.name + ' is too close to the bed edge');
-      for (const c of printer.blocked) if (overlaps(r, [c[0] - 1, c[1] - 1, c[2] + printer.blockedClear - 1e-6, c[3] + printer.blockedClear - 1e-6])) issues.push(p.title + ': ' + e.item.name + ' reaches into the blocked corner');
+      for (const c of printer.blocked) {
+        if (!overlaps(r, [c[0] - 1, c[1] - 1, c[2] + printer.blockedClear - 1e-6, c[3] + printer.blockedClear - 1e-6])) continue;
+        const solo = p.entries.length === 1 && !p.multiColor && r[0] >= 1 && r[1] >= 1 && r[2] <= W - 1 + 1e-6 && r[3] <= D - 1 + 1e-6;
+        if (!solo || !shellClearsCorner(e, printer)) issues.push(p.title + ': ' + e.item.name + ' reaches into the blocked corner');
+      }
       for (const q of rects) if (overlaps([r[0] - 2, r[1] - 2, r[2] + 2, r[3] + 2], q)) issues.push(p.title + ': ' + e.item.name + ' is closer than 2 mm to another part');
       rects.push(r);
     }

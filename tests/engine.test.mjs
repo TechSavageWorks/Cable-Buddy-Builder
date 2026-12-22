@@ -657,6 +657,46 @@ test('case defaults match the printable pair and retain existing hardware settin
   }
 });
 
+test('the large four-slot case turns clockwise without entering the X1 corner or changing scale', async () => {
+  const options = {
+    case: { lanes: 6, rackSlots: 4, locks: 2, hinges: 3 },
+    modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false }, caps: { f: 0, m: 0 },
+  };
+  const r = await build(options);
+  assert(r.ok && r.bytes, JSON.stringify(r.problems));
+  assert.deepEqual(checkPlates(r.plates), []);
+  const saved = unzipSync(r.bytes);
+  const project = JSON.parse(strFromU8(saved['Metadata/project_settings.config']));
+  assert.equal(project.enable_support, '0');
+  assert.equal(project.brim_type, 'no_brim');
+  assert.deepEqual(project.bed_exclude_area, ['0x0', '18x0', '18x28', '0x28']);
+  for (const h of ['base', 'lid']) {
+    const plate = r.plates.find(p => p.title === 'Case 6-lane ' + h);
+    assert.equal(plate.entries.length, 1);
+    const e = plate.entries[0], mesh = e.item.parts[0].mesh;
+    const box = bounds([mesh]);
+    assert.equal(plate.multiColor, false);
+    assert(Math.abs(e.x + box.hi[0] - 255) < 1e-4);
+    assert(Math.abs(e.y + box.hi[1] - 255) < 1e-4);
+    assert(Math.abs(e.item.d - 240) < 1e-4 && Math.abs(e.item.w - 238.9) < 0.01);
+    assert(Math.abs(box.lo[2]) < 1e-5);
+    // Independent supporting line through the upper-right corner of the
+    // exclusion zone plus 1 mm. Every projected triangle is beyond it.
+    const v = mesh.positions;
+    for (let i = 0; i < v.length; i += 3) {
+      assert(2 * (v[i] + e.x - 19) + (v[i + 1] + e.y - 29) > 0.01);
+    }
+    const moved = (x, y) => [{ ...plate, entries: [{ ...e, x, y }] }];
+    assert(checkPlates(moved(e.x - 4, e.y)).some(msg => msg.includes('blocked corner')));
+    assert(checkPlates(moved(e.x + 0.8, e.y)).length);
+    assert(checkPlates([{ ...plate, multiColor: true }]).some(msg => msg.includes('blocked corner')));
+  }
+  const tower = await build({ ...options, case: { ...options.case, textStyle: 'twoColor' } });
+  assert.equal(tower.ok, false);
+  assert.match(tower.problems[0].message, /prime tower/);
+  assert.equal(tower.bytes, undefined);
+});
+
 test('changing the rack count resizes both halves and preserves the lane widths and lid swing', async () => {
   const { buildView } = await import('../app/engine/build.mjs');
   const { stripSlots, caseLayout, STORE } = await import('../app/engine/case.mjs');
@@ -685,7 +725,7 @@ test('changing the rack count resizes both halves and preserves the lane widths 
   }
   const options = { case: { lanes: 6, rackSlots: 4, hinges: 6, locks: 6 }, params: { StripThick: 1.8, KeyDepth: 1.4, KeyBump: 1.2 },
     modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false }, caps: { f: 0, m: 0 } };
-  // The larger rack fits the strips, but the six-lane footprint cannot clear the blocked corner.
+  // This custom 243.3 mm footprint still reaches the corner after rotation.
   const blocked = await build(options);
   assert.equal(blocked.ok, false);
   assert.match(blocked.problems[0].message, /blocked corner.*save STLs/);

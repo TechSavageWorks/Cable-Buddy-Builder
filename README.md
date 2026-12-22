@@ -84,6 +84,8 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <details>
 <summary><b>Four slots for eight spare strips</b></summary>
 
+With six lanes and four full-size slots, Builder turns each single-color shell clockwise to clear the X1 bed’s front-left corner. Open the 3MF as a project. Keep both shells in their supplied positions, with no brim or added supports. The mounts come within 1 mm of a bed edge. Check the usable area on your printer before slicing.
+
 <img src="docs/images/four-slots.png" alt="Four spare strip slots selected, with the matching 121.8 mm wide three-lane base and lid, two clasps and three hinges" width="900">
 </details>
 
@@ -201,7 +203,7 @@ The app checks this repository's releases when it starts and every few minutes w
 - **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm. A strip that bows out in the middle is too long: raise the gap, and keep **Keys per strip** at 1 or more. If a key is hard to slide in, raise **Key gap** by 0.05 mm. If the middle of a strip stops short and has to be pressed in from the front, lower **Key snap height**; if a strip slides up out of its pocket too easily, raise it by 0.1 mm.
 - **Number strips do not stay down, or the snap is too hard to push in:** try another **Strip lock** in the fit test: **Dovetail key** holds by the keys alone, and **Spring latch** clicks in the center key channel. Raise **Latch catch** to hold harder.
 - **Number strips jam on the way down or have to be pressed in from the front:** use 0.1.24 or later and reprint the modules; the snap bump now slides down free and only clicks at the bottom. Set **Key snap height** to 0.90 if your saved settings still have 0.70.
-- **The case will not fit a plate.** Six lanes with four full-width key snap slots leave too little room for the X1/P1 blocked corner. Set **Spare strip slots** to **Auto** or choose fewer lanes. A two-color lid also needs room for a prime tower. **Save STLs** works independently of the 3MF layout for printers with more usable space.
+- **The case will not fit a plate.** Choose engraved or plain lettering to avoid reserving a prime tower for a second color. If a custom strip size still makes the case too wide, set **Spare strip slots** to **Auto**, choose fewer lanes or use **Save STLs** for a bed with more usable space.
 - **Keyed strips do not fit the case's spare strip slots:** print the case again with this version; its slots are made for the strips your settings make. A case printed before 0.1.22 has 2.9 mm slots, too narrow for a strip with a center key.
 - **Modules or attachments rattle or slide out of their lanes when the case is carried:** tick **Hold the parts down** and print the lid (and any lane dividers) again.
 - **Bambu Studio asks about the printer or filaments:** keep the project's settings, or pick your own printer and filaments before slicing.

@@ -45,6 +45,7 @@ node scripts/compare-reference.mjs "<Cable Buddy v2 folder>"   # compares the pr
 ## Verified
 | Check | Result | Code |
 | --- | --- | --- |
+| 0.1.36 hinge test | Rebuilt the small coupons from the center hinge. The regenerated base and lid are within 0.004% of the reference solids by volume. The shipped mesh, reference volume and lid swing tests passed. | ae0e685 |
 | 0.1.36 local geometry and desktop | Tested all six lane counts, divider grip, lid travel, clasp fit and slots 1 through 4. The extreme four-slot size exposed a plate fit failure. After separating STL export, all four affected checks passed. In the Electron window the blocked size reported the limitation and saved all 28 selected files. All 12 pairs of standard and wide shells compared to STEP within 0.01% volume. Full source and packaged smoke checks run in CI. | 1eafd86 |
 | `node --test tests/` (engine 11, desktop 8, updater 20 + 1 skipped off hosted Windows) | pass | working tree before the first commit, 2026-12-18 |
 | Desktop tests after the signing fix (10, including a real signature read through PowerShell 7) | pass | 3fcaaef |

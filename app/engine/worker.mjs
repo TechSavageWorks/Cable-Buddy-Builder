@@ -7,9 +7,10 @@ self.onmessage = async event => {
   const { id, type, config, view } = event.data || {};
   try {
     if (type === 'view') { self.postMessage({ id, result: await buildView(config, view) }); return; }
-    const r = await build(config, { previewOnly: type === 'preview', onProgress: message => self.postMessage({ id, progress: message }) });
+    const r = await build(config, { previewOnly: type === 'preview', stlOnly: type === 'stl', onProgress: message => self.postMessage({ id, progress: message }) });
     const out = { ok: r.ok, problems: r.problems || [], config: r.config, plan: r.plan || [], gaps: r.gaps || null };
     if (type === 'preview') out.parts = slimParts(r.parts);
+    else if (r.ok && type === 'stl') out.files = r.files;
     else if (r.ok) {
       out.bytes = r.bytes;
       out.summary = r.summary;

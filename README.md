@@ -38,8 +38,9 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 - **Modules:** 1 to 24, printed port side down (no supports) or port side up. Untick **Print modules** to leave them out; the count still sets how many number strips print, so strips can be printed on their own.
 - **Number strips:** first number, an optional prefix such as `A`, four numbering orders named for the equipment that uses them (top odd and bottom even as on Cisco, Ubiquiti UniFi, HPE Aruba, Netgear and Juniper switches and vertical-numbered patch panels, top even and bottom odd as on MikroTik CRS326 switches, in order on each module, or the whole top row first as on standard 48-port patch panels), a separate turn for the top and bottom numbers (0, 90, 180 or 270 degrees), Flip strips for modules hung upside down, and a **Style** of 2 color, engraved or **Blank**. Blank prints both strips of every module with no numbers. **Extra blank strips** adds spares, and they print on their own too: untick **Print module strips** and set **Extra blank strips**.
 - **Loop end caps** (in **Attachments**, with the other end caps): F and M caps with a tab and a 16 mm hole for hanging a chain of modules. On cap M the tab also closes the strap opening below the cap's outer wall: the loop does the hanging.
-- **Case:** 2, 3, 4 or 6 lanes, 1 to 5 hinges and 0 to 6 locks spread evenly along the case (one clasp is printed for each lock), lane dividers and a small hinge test. 5 hinges and 3 locks is the original case. Untick **Print the case** to leave it out and keep its settings.
-- **Case storage:** the spare strip slots in the base are made to fit your strips: with center keys there are 3 slots 3.8 mm wide instead of the original four 2.9 mm slots, and each takes two strips end to end. **Hold the parts down** adds ribs inside the lid that come down to 0.5 mm above the modules and attachments in the lanes, and pads over the spare strips, so nothing jumps out of its place when the case is carried; lane dividers lose their top corners to clear the ribs and keep their grip on the lane walls.
+- **Case** with 1 to 6 lanes, 1 to 6 hinges and 0 to 6 locks. New cases start with 3 hinges and 2 locks. Builder prints one clasp per lock and keeps the counts in your existing settings. Match the counts on the base and lid.
+- **Spare strip slots** can run on Auto or use a count from 1 to 4. Each slot holds two strips. Auto fits three 3.8 mm slots for the standard key snap. Choosing four widens the three-lane case from 118.2 to 121.8 mm. Use the matching base and lid.
+- **Hold the parts down** adds ribs and pads inside the lid, leaving 0.5 mm above the parts. Removable lane dividers have notches to clear the ribs. Their spring fingers compress by 0.25 mm per side for grip.
 - **Lid text:** your own words on the lid (**Lid text**, one line), **Engraved**, **2 color** (an inlay in its own color, the Numbers color unless you set **Lid text** under **Colors**) or **None**, at any **Lid text size**. CABLE BUDDY at size 12 is the original lettering.
 - **Attachments:** the loop end caps, the original end caps and long end caps, link and extension adapters, the LC fiber adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once.
 
@@ -75,9 +76,15 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 </details>
 
 <details>
-<summary><b>The case with its lid open</b></summary>
+<summary><b>The case with its lid open and the default rack</b></summary>
 <br>
-<img src="docs/images/case-open.png" alt="The 3-lane case in the Assembled view with its lid open on the hinge and a clasp hanging open from each of its three locks, with Show set to Case, the Lid slider at 110 degrees" width="900">
+<img src="docs/images/case-open.png" alt="The 3-lane case in the Assembled view with its lid open on the hinge and a clasp hanging open from each of its two locks, with Show set to Case, the Lid slider at 110 degrees" width="900">
+</details>
+
+<details>
+<summary><b>Four slots for eight spare strips</b></summary>
+
+<img src="docs/images/four-slots.png" alt="Four spare strip slots selected, with the matching 121.8 mm wide three-lane base and lid, two clasps and three hinges" width="900">
 </details>
 
 <details>
@@ -194,6 +201,7 @@ The app checks this repository's releases when it starts and every few minutes w
 - **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm. A strip that bows out in the middle is too long: raise the gap, and keep **Keys per strip** at 1 or more. If a key is hard to slide in, raise **Key gap** by 0.05 mm. If the middle of a strip stops short and has to be pressed in from the front, lower **Key snap height**; if a strip slides up out of its pocket too easily, raise it by 0.1 mm.
 - **Number strips do not stay down, or the snap is too hard to push in:** try another **Strip lock** in the fit test: **Dovetail key** holds by the keys alone, and **Spring latch** clicks in the center key channel. Raise **Latch catch** to hold harder.
 - **Number strips jam on the way down or have to be pressed in from the front:** use 0.1.24 or later and reprint the modules; the snap bump now slides down free and only clicks at the bottom. Set **Key snap height** to 0.90 if your saved settings still have 0.70.
+- **The case will not fit a plate.** Six lanes with four full-width key snap slots leave too little room for the X1/P1 blocked corner. Set **Spare strip slots** to **Auto** or choose fewer lanes. A two-color lid also needs room for a prime tower. **Save STLs** works independently of the 3MF layout for printers with more usable space.
 - **Keyed strips do not fit the case's spare strip slots:** print the case again with this version; its slots are made for the strips your settings make. A case printed before 0.1.22 has 2.9 mm slots, too narrow for a strip with a center key.
 - **Modules or attachments rattle or slide out of their lanes when the case is carried:** tick **Hold the parts down** and print the lid (and any lane dividers) again.
 - **Bambu Studio asks about the printer or filaments:** keep the project's settings, or pick your own printer and filaments before slicing.

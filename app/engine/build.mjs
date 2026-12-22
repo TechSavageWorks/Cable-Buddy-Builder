@@ -3,11 +3,12 @@
 import { clampParams, problems, derive } from './params.mjs';
 import { buildParts, loadManifold, ORIENT, F } from './geometry.mjs';
 import { loadFont } from './text.mjs';
-import { layoutPlates, checkPlates, PRINTERS } from './layout.mjs';
+import { normalize, PlateFitError, layoutPlates, checkPlates, PRINTERS } from './layout.mjs';
+import { stlFiles } from './stl.mjs';
 import { writeProject, loadBaseSettings } from './bambu.mjs';
 import { readAsset, parseStl, transformMesh, meshVolume } from './mesh.mjs';
 import { ACCESSORIES, normalizeAccessories } from './accessories.mjs';
-import { caseFeatures, caseBaseSlots, caseLidHoldDown, dividerHoldDown, lidText, HINGES, LOCKS, TEXT_SIZE, TEXT_STYLES, STORE } from './case.mjs';
+import { caseLayout, caseShell, stripSlots, caseFeatures, caseBaseSlots, caseLidHoldDown, dividerHoldDown, lidText, HINGES, LOCKS, TEXT_SIZE, TEXT_STYLES, STORE } from './case.mjs';
 import { normalizeColors, partColor, MAX_COLORS } from './colors.mjs';
 
 export const DEFAULT_CONFIG = Object.freeze({
@@ -16,7 +17,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   strips: { enabled: true, start: 1, numbering: 'oddEven', prefix: '', style: 'twoColor', blanks: 0, turn: 0, turnBottom: 0, flip: false },
   caps: { f: 1, m: 1 },
   fitTest: { enabled: true, gaps: null },
-  case: { enabled: true, lanes: 3, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false, holdDown: true, text: STORE.defaultText, textStyle: 'engraved', textSize: TEXT_SIZE.default },
+  case: { enabled: true, lanes: 3, rackSlots: 0, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false, holdDown: true, text: STORE.defaultText, textStyle: 'engraved', textSize: TEXT_SIZE.default },
   accessories: {},
   colors: { body: '#5E43B7', strip: '#FFFFFF', numbers: '#000000' },
   printer: 'bambu256',
@@ -24,7 +25,6 @@ export const DEFAULT_CONFIG = Object.freeze({
 
 const STRIP_SETTINGS = { layer_height: '0.16' };
 const CASE_SETTINGS = { wall_loops: '3', sparse_infill_density: '15%' };
-const CASE_FILES = { 2: ['2-lane-base', '2-lane-lid'], 3: ['3-lane-base', '3-lane-lid'], 4: ['4-lane-base', '4-lane-lid'], 6: ['6-lane-base', '6-lane-lid'] };
 
 // How the numbers run over each module's top and bottom strips:
 // oddEven top 1 3 5, bottom 2 4 6 (most switches); evenOdd the other way round;
@@ -57,7 +57,8 @@ export function normalizeConfig(c = {}) {
     caps: { f: int(c.caps?.f ?? d.caps.f, 0, 12, 1), m: int(c.caps?.m ?? d.caps.m, 0, 12, 1) },
     fitTest: { enabled: ft.enabled !== false, gaps: Array.isArray(ft.gaps) && ft.gaps.length ? ft.gaps.slice(0, 4).map(Number).filter(g => g >= 0.02 && g <= 0.6) : null },
     case: { enabled: typeof c.case?.enabled === 'boolean' ? c.case.enabled : Number(k.lanes) !== 0,
-      lanes: [2, 3, 4, 6].includes(Number(k.lanes)) ? Number(k.lanes) : d.case.lanes, hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest,
+      lanes: [1, 2, 3, 4, 5, 6].includes(Number(k.lanes)) ? Number(k.lanes) : d.case.lanes,
+      rackSlots: int(k.rackSlots, 0, STORE.slots, 0), hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest,
       holdDown: k.holdDown !== false, text: lidTextOf(k.text), textStyle: TEXT_STYLES.includes(k.textStyle) ? k.textStyle : 'engraved',
       textSize: Number.isFinite(Number(k.textSize)) ? Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, Math.round(Number(k.textSize) * 2) / 2)) : TEXT_SIZE.default },
     accessories: normalizeAccessories(c.accessories),
@@ -127,13 +128,15 @@ function cached(key, make) {
 }
 function caseParts(wasm, font, lanes, k, params) {
   const d = derive(params), thick = Math.round(d.StripMaxThick * 1000) / 1000, height = Math.round(d.StripHeight * 1000) / 1000;
-  const [b, l] = CASE_FILES[lanes], hl = k.hinges + ':' + k.locks;
-  const base = cached(b + ':' + hl + ':' + thick, async () => caseFeatures(wasm, caseBaseSlots(wasm, await casePart(b), lanes, thick), 'base', { hinges: k.hinges, locks: k.locks }));
-  const lidKey = l + ':' + hl + ':' + (k.holdDown ? height : 'off') + ':' + k.textStyle + ':' + k.textSize + ':' + k.text;
+  const layout = caseLayout(lanes, stripSlots(thick, k.rackSlots));
+  const key = [lanes, layout.plan.count, thick, k.hinges, k.locks].join(':');
+  const shell = async kind => caseFeatures(wasm, caseShell(await casePart('shell-' + kind), layout), kind, k);
+  const base = cached('base:' + key, async () => caseBaseSlots(wasm, await shell('base'), layout));
+  const lidKey = 'lid:' + key + ':' + (k.holdDown ? height : 'off') + ':' + k.textStyle + ':' + k.textSize + ':' + k.text;
   const lid = cached(lidKey, async () => {
-    let mesh = caseFeatures(wasm, await casePart(l), 'lid', { hinges: k.hinges, locks: k.locks });
-    if (k.holdDown) mesh = caseLidHoldDown(wasm, mesh, await casePart(b), lanes, height);
-    return lidText(wasm, font, mesh, lanes, { text: k.text, style: k.textStyle, size: k.textSize });
+    let mesh = await shell('lid');
+    if (k.holdDown) mesh = caseLidHoldDown(wasm, mesh, await base, layout, height);
+    return lidText(wasm, font, mesh, layout, { text: k.text, style: k.textStyle, size: k.textSize });
   });
   const divider = cached('divider:' + k.holdDown, async () => k.holdDown ? dividerHoldDown(wasm, await casePart('lane-divider')) : casePart('lane-divider'));
   return Promise.all([base, lid, divider]).then(([base, lid, divider]) => ({ base, lid: lid.body, lidInlay: lid.inlay, divider }));
@@ -146,7 +149,7 @@ async function engine() {
 }
 
 // Build the parts in the design frame (for the 3D preview) and, unless previewOnly, the plates and the project.
-export async function build(input, { previewOnly = false, onProgress = () => {} } = {}) {
+export async function build(input, { previewOnly = false, stlOnly = false, onProgress = () => {} } = {}) {
   const cfg = normalizeConfig(input), errs = problems(cfg.params);
   if (errs.length) return { ok: false, config: cfg, problems: errs };
   const { wasm, font, base } = await engine();
@@ -166,7 +169,7 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   const result = { ok: true, config: cfg, parts, plan, gaps };
   if (previewOnly) return result;
 
-  onProgress('Laying out the plates');
+  onProgress(stlOnly ? 'Preparing the STL files' : 'Laying out the plates');
   const C = { body: 1, strip: 2, numbers: 3 };
   const orient = (mesh, R) => transformMesh(mesh, R);
   const groups = [];
@@ -209,7 +212,7 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
     const lidParts = [{ name: 'Lid', colorKey: 'caseLid', mesh: cp.lid }];
     if (cp.lidInlay) lidParts.push({ name: 'Lid text', colorKey: 'caseText', mesh: cp.lidInlay });
     const lidItem = { name: 'Case ' + lanes + '-Lane Lid', extruder: C.body, settings: CASE_SETTINGS, parts: lidParts };
-    if (lanes === 2) groups.push({ title: 'Case 2-lane - base and lid', items: [baseItem, lidItem] });
+    if (lanes <= 2) groups.push({ title: 'Case ' + lanes + '-lane - base and lid', items: [baseItem, lidItem] });
     else {
       groups.push({ title: 'Case ' + lanes + '-lane base', items: [baseItem] });
       groups.push({ title: 'Case ' + lanes + '-lane lid', items: [lidItem] });
@@ -228,6 +231,13 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   if (extras.length) groups.push({ title: 'Attachments', items: extras, sort: true });
   if (!groups.length) return { ...result, ok: false, problems: [{ key: null, message: 'Choose at least one part to print.' }] };
 
+  // STL is printer independent. Keep each object's parts aligned, even when the whole object
+  // or its prime tower would not fit the selected 3MF printer profile.
+  if (stlOnly) {
+    const entries = groups.flatMap(g => g.items.map(item => normalize(item)));
+    return { ...result, files: stlFiles([{ entries }]) };
+  }
+
   // One filament for each different color. The three colors the app always had keep slots 1 to 3, so a project
   // with only those is laid out as before; any other color gets the next slot. A plate with more than one color
   // keeps room for the prime tower.
@@ -240,7 +250,12 @@ export async function build(input, { previewOnly = false, onProgress = () => {} 
   if (palette.length > MAX_COLORS) return { ...result, ok: false, problems: [{ key: null, message: 'This uses ' + palette.length + ' colors; Bambu Studio takes up to ' + MAX_COLORS + '. Give some parts the same color.' }] };
 
   const printer = PRINTERS[cfg.printer];
-  const plates = layoutPlates(groups, printer);
+  let plates;
+  try { plates = layoutPlates(groups, printer); }
+  catch (error) {
+    if (!(error instanceof PlateFitError)) throw error;
+    return { ...result, ok: false, problems: [{ key: null, message: error.message }] };
+  }
   const issues = checkPlates(plates, printer);
   if (issues.length) return { ...result, ok: false, problems: issues.map(message => ({ key: null, message })) };
 

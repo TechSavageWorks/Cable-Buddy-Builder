@@ -54,7 +54,7 @@ test('strips are numbered odd and even per module, with a prefix', () => {
 
 test('every shipped part file is a closed mesh', async () => {
   const files = ['base/module-x12', 'base/end-cap-f', 'base/end-cap-m',
-    ...['2', '3', '4', '6'].flatMap(n => [`case/${n}-lane-base`, `case/${n}-lane-lid`]),
+    'case/shell-base', 'case/shell-lid',
     'case/clasp', 'case/hinge-test-base', 'case/hinge-test-lid', 'case/lane-divider',
     ...ACCESSORIES.map(a => 'accessories/' + a.file)];
   for (const f of files) {
@@ -115,6 +115,8 @@ test('part STLs: one valid binary STL per distinct part, copies counted once', a
   // The window gets the worker's slim plates (name and parts on each entry); the same files must come out.
   const slim = r.plates.map(p => ({ entries: p.entries.map(e => ({ x: e.x, y: e.y, name: e.item.name, parts: e.item.parts })) }));
   assert.deepEqual(stlFiles(slim).map(f => f.name + ' x' + f.count), files.map(f => f.name + ' x' + f.count));
+  const direct = await build({}, { stlOnly: true });
+  assert.deepEqual(direct.files.map(f => f.name + ' x' + f.count).sort(), files.map(f => f.name + ' x' + f.count).sort());
   const names = files.map(f => f.name);
   assert.equal(new Set(names.map(n => n.toLowerCase())).size, names.length);
   assert.equal(files.find(f => f.name === 'Module.stl').count, 4);
@@ -141,19 +143,19 @@ test('plates are laid out as neat rows that share one left edge', async () => {
   }
 });
 
-test('case hinges and locks: the defaults give back the original parts, other counts stay closed', async () => {
+test('case hinges and locks: the source counts give back the original shells, other counts stay closed', async () => {
   const wasm = await loadManifold();
   const toM = m => { const x = new wasm.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); x.merge(); return new wasm.Manifold(x); };
   assert.deepEqual(unitPositions(3), [-87.36, 0, 87.36]);
   assert.deepEqual(unitPositions(1), [0]);
   for (const kind of ['base', 'lid']) {
-    const s = parseStl(await readAsset('../../parts/case/3-lane-' + kind + '.stl'));
+    const s = parseStl(await readAsset('../../parts/case/shell-' + kind + '.stl'));
     const mesh = { positions: Float64Array.from(s.vertProperties), indices: s.triVerts };
-    const again = caseFeatures(wasm, mesh, kind, { force: true });
+    const again = caseFeatures(wasm, mesh, kind, { hinges: 5, locks: 3, force: true });
     const a = toM(mesh), b = toM(again);
     const diff = a.subtract(b).volume() + b.subtract(a).volume();
     assert(diff < 2, kind + ': rebuilt at 5 hinges and 3 locks differs from the original by ' + diff.toFixed(2) + ' mm3');
-    for (const [hinges, locks] of [[1, 0], [3, 2], [4, 6]]) assert(isClosed(caseFeatures(wasm, mesh, kind, { hinges, locks })), kind + ' ' + hinges + ' hinges ' + locks + ' locks');
+    for (const [hinges, locks] of [[1, 0], [3, 2], [4, 6], [6, 6]]) assert(isClosed(caseFeatures(wasm, mesh, kind, { hinges, locks })), kind + ' ' + hinges + ' hinges ' + locks + ' locks');
   }
 });
 
@@ -169,7 +171,7 @@ test('one clasp is printed for each lock, and none without a case', async () => 
   assert.equal(clasps(r), 0);
   r = await build({ ...only, case: { lanes: 0, locks: 4 }, accessories: { endCapF: 1 } });
   assert.equal(clasps(r), 0);
-  assert.equal(r.config.case.hinges, 5);
+  assert.equal(r.config.case.hinges, 3);
 });
 
 test('loop cap M closes the strap opening below its outer wall', async () => {
@@ -407,7 +409,7 @@ test('the case lid closes onto the base and swings clear of it at every size', a
   const { buildView } = await import('../app/engine/build.mjs');
   const { lidMatrix } = await import('../app/engine/assembly.mjs');
   const { man, place } = await viewTools();
-  for (const lanes of [2, 3, 4, 6, 'hinge']) {
+  for (const lanes of [1, 2, 3, 4, 5, 6, 'hinge']) {
     const r = lanes === 'hinge' ? await buildView({}, 'hingeTest') : await buildView({ case: { lanes } }, 'case');
     assert(r.ok, JSON.stringify(r.problems));
     const base = man(r.base), lid = man(r.lid), bb = bounds([r.base]), lb = bounds([r.lid]);
@@ -493,7 +495,7 @@ test('the clasps hinge on the lid and snap shut over the base pins at every case
   const { buildView } = await import('../app/engine/build.mjs');
   const { lidMatrix, claspMatrices, claspAngle, normalizeAssembly, CLASP } = await import('../app/engine/assembly.mjs');
   const { man, place } = await viewTools();
-  for (const lanes of [2, 3, 4, 6]) {
+  for (const lanes of [1, 2, 3, 4, 5, 6]) {
     const r = await buildView({ case: { lanes, locks: 3 } }, 'case');
     const bb = bounds([r.base]), lb = bounds([r.lid]), base = man(r.base), clasp = man(r.clasp);
     const hit = (open, angle) => {
@@ -602,7 +604,7 @@ test('strip style Blank prints both strips of every module with no numbers, plus
 
 test('the spare strip slots in the case base fit the thickest strip the settings make', async () => {
   const { buildView, normalizeConfig } = await import('../app/engine/build.mjs');
-  const { stripSlots, CASE_LAYOUT, STORE } = await import('../app/engine/case.mjs');
+  const { stripSlots, caseLayout, STORE } = await import('../app/engine/case.mjs');
   const { buildParts } = await import('../app/engine/geometry.mjs');
   const { loadFont } = await import('../app/engine/text.mjs');
   const wasm = await loadManifold(), font = await loadFont();
@@ -614,17 +616,17 @@ test('the spare strip slots in the case base fit the thickest strip the settings
     assert(Math.abs(b.hi[1] - b.lo[1] - d.StripMaxThick) < 0.02, JSON.stringify(p) + ': strip ' + (b.hi[1] - b.lo[1]) + ' vs ' + d.StripMaxThick);
   }
   // Without a center key the strip is 2.4 mm (strip and bump) and the original 2.9 mm slots stay.
-  assert.deepEqual(stripSlots(derive(clampParams({ KeyCount: 0 })).StripMaxThick), { count: 4, width: 2.9, rib: 1.2, original: true });
+  assert.deepEqual(stripSlots(derive(clampParams({ KeyCount: 0 })).StripMaxThick), { count: 4, width: 2.9, rib: 1.2, span: 16.4 });
   // With the default key (1.4 + 1.0 + 0.9 = 3.3 mm) three 3.8 mm slots take the band.
   const plan = stripSlots(derive(clampParams({})).StripMaxThick);
   assert.equal(plan.count, 3);
   assert(Math.abs(plan.width - 3.8) < 1e-9 && plan.rib >= 1.2);
   const { man } = await viewTools();
-  for (const lanes of [2, 3, 4, 6]) {
+  for (const lanes of [1, 2, 3, 4, 5, 6]) {
     const r = await buildView({ case: { lanes } }, 'case');
     assert(isClosed(r.base), lanes + ': base mesh is closed');
     // Across the band at mid height, the gaps are the new slots.
-    const L = CASE_LAYOUT[lanes], cut = man(r.base).slice(7).toPolygons(), holes = [];
+    const L = caseLayout(lanes, plan), cut = man(r.base).slice(7).toPolygons(), holes = [];
     for (const poly of cut) {
       const ys = poly.map(q => q[1]), xs = poly.map(q => q[0]);
       if (Math.min(...ys) > L.band - 0.1 && Math.max(...ys) < L.band + STORE.band + 0.1 && Math.max(...xs) - Math.min(...xs) > 200) holes.push(Math.max(...ys) - Math.min(...ys));
@@ -632,23 +634,86 @@ test('the spare strip slots in the case base fit the thickest strip the settings
     assert.equal(holes.length, 3, lanes + ': ' + holes);
     for (const w of holes) assert(Math.abs(w - 3.8) < 0.01, lanes + ': slot ' + w);
   }
-  // The original case comes back unchanged without keys.
-  const r0 = await buildView({ params: { KeyCount: 0 }, case: { lanes: 3 } }, 'case');
-  assert.equal(meshVolume(r0.base).toFixed(3), meshVolume(plain(parseStl(await readAsset('../../parts/case/3-lane-base.stl')))).toFixed(3));
+  // The four narrow slots and old hardware match the 0.1.35 base to within 0.01% after re-meshing.
+  const r0 = await buildView({ params: { KeyCount: 0 }, case: { lanes: 3, locks: 3, hinges: 5 } }, 'case');
+  assert(Math.abs(meshVolume(r0.base) / 108749.146 - 1) < 0.0001);
   assert.equal(normalizeConfig({}).case.holdDown, true);
+});
+
+test('case defaults match the printable pair and retain existing hardware settings', async () => {
+  const { buildView } = await import('../app/engine/build.mjs');
+  const k = normalizeConfig({}).case;
+  assert.deepEqual([k.lanes, k.hinges, k.locks, k.rackSlots], [3, 3, 2, 0]);
+  const saved = normalizeConfig({ case: { lanes: 5, hinges: 5, locks: 3 } }).case;
+  assert.deepEqual([saved.lanes, saved.hinges, saved.locks, saved.rackSlots], [5, 5, 3, 0]);
+  assert.equal(normalizeConfig({ case: { rackSlots: 9 } }).case.rackSlots, 4);
+  assert.equal(normalizeConfig({ case: { rackSlots: -1 } }).case.rackSlots, 0);
+  const r = await buildView({}, 'case');
+  for (const [part, reference] of Object.entries({ base: 105057.351, lid: 103507.182, divider: 1466.914, clasp: 2317.834 })) {
+    assert(Math.abs(meshVolume(r[part]) / reference - 1) < 0.0001, part + ' volume differs from the reference solid');
+  }
+});
+
+test('changing the rack count resizes both halves and preserves the lane widths and lid swing', async () => {
+  const { buildView } = await import('../app/engine/build.mjs');
+  const { stripSlots, caseLayout, STORE } = await import('../app/engine/case.mjs');
+  const { lidMatrix } = await import('../app/engine/assembly.mjs');
+  const { man, place } = await viewTools();
+  // Same lane count, different rack and strip settings, then back again to exercise both mesh caches.
+  for (const [lanes, rackSlots, keys, width] of [[3, 1, 1, 118.2], [3, 2, 1, 118.2], [3, 3, 1, 118.2],
+    [3, 4, 1, 121.8], [3, 4, 0, 118.2], [3, 4, 1, 121.8], [1, 4, 1, 55.8], [6, 4, 1, 220.8]]) {
+    const params = clampParams({ KeyCount: keys });
+    const L = caseLayout(lanes, stripSlots(derive(params).StripMaxThick, rackSlots));
+    assert.equal(L.width, width);
+    const r = await buildView({ params, case: { lanes, rackSlots } }, 'case');
+    const bb = bounds([r.base]), lb = bounds([r.lid]), base = man(r.base), lid = man(r.lid);
+    for (const m of [r.base, r.lid]) {
+      const b = bounds([m]);
+      assert(isClosed(m));
+      assert(Math.abs(b.hi[1] - b.lo[1] - 18.1 - width) < 0.01);
+    }
+    const spans = base.slice(7).toPolygons().map(poly => {
+      const x = poly.map(p => p[0]), y = poly.map(p => p[1]);
+      return [Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)];
+    }).filter(([x]) => Math.abs(x - 2 * STORE.inside) < 0.01).map(([, y]) => y);
+    assert.equal(spans.filter(w => Math.abs(w - (keys ? 3.8 : 2.9)) < 0.01).length, rackSlots);
+    assert.equal(spans.filter(w => Math.abs(w - 31.8) < 0.01).length, lanes);
+    for (const angle of [0, 20, 90, 180]) assert(base.intersect(place(lid, lidMatrix(bb, lb, angle))).volume() < 0.5);
+  }
+  const options = { case: { lanes: 6, rackSlots: 4, hinges: 6, locks: 6 }, params: { StripThick: 1.8, KeyDepth: 1.4, KeyBump: 1.2 },
+    modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false }, caps: { f: 0, m: 0 } };
+  // The larger rack fits the strips, but the six-lane footprint cannot clear the blocked corner.
+  const blocked = await build(options);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.problems[0].message, /blocked corner.*save STLs/);
+  assert.equal(blocked.bytes, undefined);
+  const stls = await build(options, { stlOnly: true });
+  assert(stls.ok && !stls.bytes);
+  assert.equal(stls.files.find(f => f.name === 'Clasp.stl').count, 6);
+  for (const f of stls.files) {
+    const mesh = plain(parseStl(f.bytes));
+    assert(isClosed(mesh), f.name);
+    const b = bounds([mesh]);
+    assert(Math.abs(b.lo[2]) < 0.001);
+    if (f.name.includes('6-Lane')) assert(Math.abs(b.hi[1] - b.lo[1] - 243.3) < 0.01);
+  }
+  const fits = await build({ ...options, case: { ...options.case, lanes: 5 } });
+  assert(fits.ok, JSON.stringify(fits.problems));
+  assert.deepEqual(checkPlates(fits.plates, PRINTERS.bambu256), []);
+  assert.equal(fits.plates.find(p => p.title === 'Case clasps').entries.length, 6);
 });
 
 test('the closed lid holds modules, attachments, strips and dividers down to 0.5 mm, and swings clear of them', async () => {
   const { buildView } = await import('../app/engine/build.mjs');
   const { lidMatrix } = await import('../app/engine/assembly.mjs');
-  const { CASE_LAYOUT, stripSlots, STORE } = await import('../app/engine/case.mjs');
+  const { caseLayout, stripSlots, STORE } = await import('../app/engine/case.mjs');
   const { man, place } = await viewTools();
   const wasm = await loadManifold(), { Manifold } = wasm;
   const lift = (lid, things) => { let up = 0; while (up < 15 && lid.intersect(things.translate([0, 0, up])).volume() < 0.01) up += 0.05; return up; };
   const rawDivider = man(plain(parseStl(await readAsset('../../parts/case/lane-divider.stl'))));
-  for (const lanes of [2, 3, 4, 6]) {
-    const L = CASE_LAYOUT[lanes];
+  for (const lanes of [1, 2, 3, 4, 5, 6]) {
     const plan = stripSlots(derive(clampParams({})).StripMaxThick);
+    const L = caseLayout(lanes, plan);
     // Stand-ins: a module's 31 by 17 mm section the length of two modules in every lane; spare strips with a key.
     const mods = Manifold.union(L.lanes.map(([a, b]) => Manifold.cube([231, 31, 17]).translate([-115.5, (a + b) / 2 - 15.5, STORE.floor])));
     const strips = Manifold.union(Array.from({ length: plan.count }, (_, j) => { const a = L.band + j * (plan.width + plan.rib); return Manifold.union([Manifold.cube([104.6, 1.4, 14.9]).translate([-110, a + 0.05, 2]), Manifold.cube([5, 1.7, 8]).translate([-60, a + 1.45, 5])]); }));
@@ -717,16 +782,15 @@ test('the lid text: the original lettering by default, any text engraved, in 2 c
   const { build, buildView, normalizeConfig } = await import('../app/engine/build.mjs');
   const vol = meshVolume;
   const orig = await buildView({ case: { lanes: 3, holdDown: false } }, 'case');
-  const raw = plain(parseStl(await readAsset('../../parts/case/3-lane-lid.stl')));
-  assert.equal(vol(orig.lid).toFixed(3), vol(raw).toFixed(3));
+  assert(Math.abs(vol(orig.lid) / 79035.4 - 1) < 0.0001);
   assert.equal(orig.lidInlay, null);
   // 2 color with the original text fills exactly its engraving.
   const two = await buildView({ case: { lanes: 3, holdDown: false, textStyle: 'twoColor' } }, 'case');
   assert(vol(two.lidInlay) > 300 && vol(two.lidInlay) < 400, 'inlay ' + vol(two.lidInlay));
   const none = await buildView({ case: { lanes: 3, holdDown: false, textStyle: 'none' } }, 'case');
-  assert(Math.abs(vol(none.lid) - vol(raw) - vol(two.lidInlay)) < 1, 'plain top fills the engraving');
+  assert(Math.abs(vol(none.lid) - vol(orig.lid) - vol(two.lidInlay)) < 1, 'plain top fills the engraving');
   // Any other text: engraved into the top, its inlay inside the top 0.6 mm; the inlay fills the cut exactly.
-  for (const lanes of [2, 3, 4, 6]) {
+  for (const lanes of [1, 2, 3, 4, 5, 6]) {
     const e = await buildView({ case: { lanes, holdDown: false, text: 'Rack 7 spares', textSize: 14 } }, 'case');
     const t = await buildView({ case: { lanes, holdDown: false, text: 'Rack 7 spares', textSize: 14, textStyle: 'twoColor' } }, 'case');
     const p = await buildView({ case: { lanes, holdDown: false, textStyle: 'none' } }, 'case');

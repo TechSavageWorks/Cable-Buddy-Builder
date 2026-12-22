@@ -107,18 +107,31 @@
         <div class="row">
           <label for="lanes">Case size</label>
           <select id="lanes">
+            <option value="1">1 lane</option>
             <option value="2">2 lanes</option>
             <option value="3">3 lanes</option>
             <option value="4">4 lanes</option>
+            <option value="5">5 lanes</option>
             <option value="6">6 lanes</option>
           </select>
         </div>
         <div class="row">
-          <label for="hinges">Hinges <button type="button" class="tip" data-tip="Hinge knuckle pairs along the back of the case, spread evenly from end to end. 1 to 5; the original case has 5.">?</button></label>
-          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="hinges" type="number" min="1" max="5" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
+          <label for="rackSlots">Spare strip slots <button type="button" class="tip" data-tip="Auto fits as many slots as possible in the standard rack. Choose a count to reserve that many slots. The base and lid widen together if needed. Each slot holds two strips end to end.">?</button></label>
+          <select id="rackSlots">
+            <option value="0">Auto</option>
+            <option value="1">1 slot</option>
+            <option value="2">2 slots</option>
+            <option value="3">3 slots</option>
+            <option value="4">4 slots</option>
+          </select>
+        </div>
+        <p class="hint" id="slotNote"></p>
+        <div class="row">
+          <label for="hinges">Hinges <button type="button" class="tip" data-tip="Hinge knuckle pairs along the back of the case, spread evenly from end to end. Choose 1 to 6. The default is 3.">?</button></label>
+          <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="hinges" type="number" min="1" max="6" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
         </div>
         <div class="row">
-          <label for="locks">Locks <button type="button" class="tip" data-tip="Lock posts along the front of the case, spread evenly from end to end. One clasp is printed for each lock. 0 to 6; the original case has 3.">?</button></label>
+          <label for="locks">Locks <button type="button" class="tip" data-tip="Lock posts along the front of the case, spread evenly from end to end. One clasp is printed for each lock. Choose 0 to 6. The default is 2.">?</button></label>
           <div class="stepper"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="locks" type="number" min="0" max="6" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
         </div>
         <p class="hint" id="claspNote"></p>
@@ -143,7 +156,6 @@
           <label for="caseTextSize">Lid text size <button type="button" class="tip" data-tip="Height of a capital letter, in millimeters. Long text shrinks to fit the lid.">?</button></label>
           <div class="stepper"><button type="button" data-step="-1" aria-label="Smaller">-</button><input id="caseTextSize" type="number" min="5" max="30" step="0.5"><button type="button" data-step="1" aria-label="Bigger">+</button></div>
         </div>
-        <p class="hint" id="slotNote"></p>
         <label class="check"><input type="checkbox" id="hingeTest"> Hinge test <button type="button" class="tip" data-tip="A small piece of the case hinge, to check it opens and closes before printing the full case.">?</button></label>
       </div>
 

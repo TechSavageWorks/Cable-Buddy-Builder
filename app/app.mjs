@@ -1,10 +1,9 @@
 // The window: settings panel, live 3D preview, print plates and saving the 3MF.
 import { PARAMS, GROUPS, DEFAULTS, problems as paramProblems, derive } from './engine/params.mjs';
-import { stripSlots } from './engine/case.mjs';
+import { caseLayout, stripSlots, STORE } from './engine/case.mjs';
 import { DEFAULT_CONFIG, normalizeConfig, stripPlan, moduleCount, caseLanes } from './engine/build.mjs';
 import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
-import { stlFiles } from './engine/stl.mjs';
 import { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, VIEWS, LID, CLASP, TURN_Z_180, END_DIRECTION, claspMatrices, claspAngle, lidSlider, lidFromSlider, normalizeAssembly, assemblyPlan, multiply, translate, lidMatrix, rowBeside, fitStripMatrices } from './engine/assembly.mjs';
 import { readAsset, parseStl, bounds } from './engine/mesh.mjs';
 import { COLOR_GROUPS, COLOR_PARTS, partColor, groupColor, colorPattern } from './engine/colors.mjs';
@@ -120,6 +119,7 @@ function bindControls() {
   $('prefix').addEventListener('change', () => edit(c => { c.strips.prefix = $('prefix').value; }));
   $('caseText').addEventListener('change', () => edit(c => { c.case.text = $('caseText').value; }));
   $('lanes').addEventListener('change', () => edit(c => { c.case.lanes = Number($('lanes').value); }));
+  $('rackSlots').addEventListener('change', () => edit(c => { c.case.rackSlots = Number($('rackSlots').value); }));
   $('numbering').addEventListener('change', () => edit(c => { c.strips.numbering = $('numbering').value; }));
   for (const [id, [, set]] of Object.entries(checks)) $(id).addEventListener('change', () => edit(c => set(c, $(id).checked)));
   for (const [id, [, set]] of Object.entries(segments)) {
@@ -322,6 +322,7 @@ function render() {
   $('prefix').value = config.strips.prefix;
   $('caseText').value = config.case.text;
   $('lanes').value = String(config.case.lanes);
+  $('rackSlots').value = String(config.case.rackSlots);
   $('numbering').value = config.strips.numbering;
   // Each numbering choice shows the first module's numbers from the chosen first number.
   for (const o of $('numbering').options) {
@@ -345,12 +346,14 @@ function render() {
   // The Modules count also sets how many strips print, so it stays live when the modules themselves are off.
   for (const el of $('modOrient').querySelectorAll('button')) el.disabled = !config.modules.enabled;
   const caseOn = config.case.enabled;
-  for (const el of [$('lanes'), $('holdDown'), ...['hinges', 'locks', 'dividers'].flatMap(stepper), ...$('caseTextStyle').querySelectorAll('button')]) el.disabled = !caseOn;
+  for (const el of [$('lanes'), $('rackSlots'), $('holdDown'), ...['hinges', 'locks', 'dividers'].flatMap(stepper), ...$('caseTextStyle').querySelectorAll('button')]) el.disabled = !caseOn;
   const textOn = caseOn && config.case.textStyle !== 'none';
   for (const el of [$('caseText'), ...stepper('caseTextSize')]) el.disabled = !textOn;
-  const slots = stripSlots(derive(config.params).StripMaxThick);
-  $('slotNote').textContent = !caseOn ? '' : (slots.original ? 'Spare strip slots: 4, as in the original case.'
-    : 'Spare strip slots: ' + slots.count + ', ' + round(slots.width) + ' mm wide to fit the strips with their keys (the original 4 slots are 2.9 mm).') + ' Each slot takes two strips end to end.';
+  const slots = stripSlots(derive(config.params).StripMaxThick, config.case.rackSlots);
+  const layout = caseLayout(config.case.lanes, slots);
+  const widthNote = slots.span > STORE.band ? ' Use the matching wider base and lid.' : '';
+  $('slotNote').textContent = !caseOn ? '' : slots.count + (slots.count === 1 ? ' slot' : ' slots') + ' at ' + round(slots.width)
+    + ' mm for ' + (slots.count * 2) + ' spare strips. Case width ' + round(layout.width) + ' mm.' + widthNote;
   $('claspNote').textContent = !caseOn ? 'No case. Tick Print the case to print one.'
     : config.case.locks ? config.case.locks + ' clasp' + (config.case.locks > 1 ? 's' : '') + ', one for each lock.' : 'No locks, so no clasps.';
 
@@ -766,9 +769,11 @@ async function bambuMissing(file, error) {
 async function saveStls() {
   if (paramProblems(config.params).length) { showProblems(paramProblems(config.params)); return; }
   try {
-    const r = await ensureFull();
-    if (!r) return;
-    const files = stlFiles(r.plates);
+    const cfg = config, k = key();
+    const r = await withBusy('Building STL files', () => run('stl', cfg));
+    if (key() !== k) return;
+    if (!r.ok) { showProblems(r.problems); return; }
+    const files = r.files;
     if (!files.length) { dialog('Nothing to save', [p('Choose some parts to print first.')], [{ label: 'Close', kind: 'primary' }]); return; }
     const folderName = 'Cable Buddy STLs - ' + (partCounts().join(', ') || 'parts');
     if (!desk) { downloadInBrowser(folderName + '.zip', zipSync(Object.fromEntries(files.map(f => [f.name, f.bytes]))), 'application/zip'); return; }

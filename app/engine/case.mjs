@@ -1,4 +1,4 @@
-// Case hinges and locks. The case parts (parts/case) are a plain extrusion along x between their end
+// Case hinges and locks. The two blank shells (parts/case/shell-*.stl) are a plain extrusion along x between their end
 // walls, except for two bands along the long edges: the hinge band (knuckle pairs, 5 units at
 // x = 0, +-43.68, +-87.36) and the lock band (posts for a clasp, 3 units at x = 0, +-87.36). Measured on
 // every lane width, the bands are otherwise the same everywhere, and the lid's top design stays clear of
@@ -8,13 +8,13 @@
 
 import { labelOutline } from './text.mjs';
 
-export const HINGES = Object.freeze({ min: 1, max: 5, default: 5 });
-export const LOCKS = Object.freeze({ min: 0, max: 6, default: 3 });
+export const HINGES = Object.freeze({ min: 1, max: 6, default: 3 });
+export const LOCKS = Object.freeze({ min: 0, max: 6, default: 2 });
 
 const SPAN = 87.36, BAND = 15;
 const UNIT = {
-  hinge: { half: 17.5, plain: [18.5, 25.5], original: HINGES.default },
-  lock: { half: 16.5, plain: [22, 60], original: LOCKS.default },
+  hinge: { half: 17.4, plain: [18.5, 25.5], original: 5 },
+  lock: { half: 16.5, plain: [22, 60], original: 3 },
 };
 // Which long edge carries which band: the base prints open side up, the lid prints top down.
 const SIDE = { base: { hinge: 'hi', lock: 'lo' }, lid: { hinge: 'lo', lock: 'hi' } };
@@ -25,9 +25,9 @@ export function unitPositions(n) {
   return Array.from({ length: n }, (_, i) => -SPAN + (2 * SPAN * i) / (n - 1));
 }
 
-// mesh: plain { positions, indices } of a case base or lid. kind: 'base' or 'lid'. force: rebuild even at the defaults.
+// mesh: plain { positions, indices } of a case base or lid. kind: 'base' or 'lid'. force: rebuild even at the source counts.
 export function caseFeatures(wasm, mesh, kind, { hinges = HINGES.default, locks = LOCKS.default, force = false } = {}) {
-  if (!force && hinges === HINGES.default && locks === LOCKS.default) return mesh;
+  if (!force && hinges === UNIT.hinge.original && locks === UNIT.lock.original) return mesh;
   const { Manifold, Mesh } = wasm, made = [];
   const k = m => { made.push(m); return m; };
   try {
@@ -44,6 +44,7 @@ export function caseFeatures(wasm, mesh, kind, { hinges = HINGES.default, locks 
     let m = orig;
     for (const [type, n] of [['hinge', hinges], ['lock', locks]]) {
       const u = UNIT[type], side = SIDE[kind][type], e = 0.01;
+      if (!force && n === u.original) continue;
       // The plain stretch of this band, one unit long, and the center unit, each a hair oversize.
       const plain = k(k(orig.intersect(bandBox(side, u.plain[0], u.plain[1], 0.02))).translate([-u.plain[0], 0, 0]));
       const plainLen = u.plain[1] - u.plain[0];
@@ -68,32 +69,46 @@ export function caseFeatures(wasm, mesh, kind, { hinges = HINGES.default, locks 
 }
 
 // ---------------------------------------------------------------- storage: strip slots, hold-down, lid text
-// The case base, measured on every size (print position): the floor is at z 2; along the low y wall a band 16.4 mm
-// wide holds the four spare strip slots (2.9 mm between 1.2 mm ribs, the last rib next to the first lane, ribs up
-// to z 12); then the lanes, 31.8 mm wide between walls up to z 10, all inside x -118 to 118. textY: the middle of
-// the CABLE BUDDY lettering engraved 0.6 mm into the lid's top face (the face the lid prints on).
-export const CASE_LAYOUT = Object.freeze({
-  2: { band: -37.5, lanes: [[-21.1, 10.7], [11.9, 43.7]], textY: 1.32 },
-  3: { band: -53.2, lanes: [[-36.8, -5], [-3.8, 28], [29.2, 61]], textY: 1.41 },
-  4: { band: -69.16, lanes: [[-52.76, -20.96], [-19.76, 12.04], [13.24, 45.04], [46.24, 78.04]], textY: 1.47 },
-  6: { band: -101.45, lanes: [[-85.05, -53.25], [-52.05, -20.25], [-19.05, 12.75], [13.95, 45.75], [46.95, 78.75], [79.95, 111.75]], textY: 1.54 },
-});
+// The one-lane shells have a 52.2 mm wide body. The straight sections at either end of the
+// lettering extend to make room for additional lanes or a wider strip rack.
 export const STORE = Object.freeze({
-  floor: 2, slotTop: 12, band: 16.4, slots: 4, rib: 1.2, slotClear: 0.5, inside: 118,
+  wall: 2, lane: 31.8, floor: 2, slotTop: 12, band: 16.4, slots: 4, rib: 1.2, slotClear: 0.5, inside: 118,
   moduleHeight: 17, holdClear: 0.5, holdRib: [2.0, 3.2], holdPads: 12, padPitch: 20, padWidth: 1.2,
   lidTop: 2, textDepth: 0.6, textBox: [-49, 50, 7.5], defaultText: 'CABLE BUDDY', defaultSize: 12,
 });
 export const TEXT_SIZE = Object.freeze({ min: 5, max: 30, default: STORE.defaultSize });
 export const TEXT_STYLES = ['engraved', 'twoColor', 'none'];
 
-// The spare strip slots for strips `thick` mm thick at their thickest (key and snap bump included): each slot is
-// that plus 0.5 mm, as the original 2.9 mm slots were for the 2.4 mm strip with its bump. As many as fit in the band,
-// at most four; the ribs between them share what is left. original: the case's own slots already fit.
-export function stripSlots(thick) {
-  const r6 = v => Math.round(v * 1e6) / 1e6, width = r6(thick + STORE.slotClear), orig = r6((STORE.band - STORE.slots * STORE.rib) / STORE.slots);
-  if (width <= orig + 1e-9) return { count: STORE.slots, width: orig, rib: STORE.rib, original: true };
-  const count = Math.max(1, Math.min(STORE.slots, Math.floor(STORE.band / (width + STORE.rib))));
-  return { count, width, rib: r6((STORE.band - count * width) / count), original: false };
+// Auto (0) keeps the original footprint, with up to four slots. A specific count takes
+// precedence. Widen both shells when that count needs more than the standard 16.4 mm band.
+const round6 = v => Math.round(v * 1e6) / 1e6;
+export function stripSlots(thick, requested = 0) {
+  const { band, rib, slots, slotClear } = STORE;
+  const width = round6(Math.max(thick + slotClear, requested ? 0 : band / slots - rib));
+  const count = requested || Math.max(1, Math.min(slots, Math.floor(round6(band / (width + rib)))));
+  const span = round6(Math.max(band, count * (width + rib)));
+  return { count, width, rib: round6((span - count * width) / count), span };
+}
+
+export function caseLayout(count, plan) {
+  const { wall, lane, rib } = STORE;
+  const width = round6(2 * wall + plan.span + count * lane + (count - 1) * rib);
+  const band = wall - width / 2;
+  const lanes = Array.from({ length: count }, (_, i) => {
+    const a = band + plan.span + i * (lane + rib);
+    return [a, a + lane];
+  });
+  return { width, band, lanes, plan };
+}
+
+// The source has vertices only at the two ends and in the centered lettering (within 6.2 mm).
+// Move the ends apart without changing any radii, the V-shaped rim or the engraving.
+export function caseShell(mesh, layout) {
+  const positions = mesh.positions.slice(), grow = (layout.width - 52.2) / 2;
+  for (let i = 1; i < positions.length; i += 3) {
+    if (Math.abs(positions[i]) > 10) positions[i] += Math.sign(positions[i]) * grow;
+  }
+  return { positions, indices: mesh.indices };
 }
 
 // Where the lid's inside is, closed on the base: the lid turns half round about the hinge axis (assembly.mjs HINGE),
@@ -106,8 +121,8 @@ export function lidFrame(baseBounds, lidBounds) {
 // The hold-down: under the closed lid, two ribs along each lane come down to 0.5 mm above a module standing in it
 // (or an attachment: every one has the module's 31 by 17 mm section), over its long edges where the module wall
 // and the top of its strips are; pads across the strip band come down to 0.5 mm above a spare strip in its slot.
-export function holdDownBoxes(lanes, baseBounds, lidBounds, stripHeight) {
-  const L = CASE_LAYOUT[lanes], f = lidFrame(baseBounds, lidBounds), x = STORE.inside - 0.5, top = STORE.lidTop - 0.1, out = [];
+export function holdDownBoxes(L, baseBounds, lidBounds, stripHeight) {
+  const f = lidFrame(baseBounds, lidBounds), x = STORE.inside - 0.5, top = STORE.lidTop - 0.1, out = [];
   const box = (x0, x1, y0, y1, zBase) => {
     const a = f.lidY(y0), b = f.lidY(y1);
     out.push({ x: [x0, x1], y: [Math.min(a, b), Math.max(a, b)], z: [top, f.lidZ(zBase)] });
@@ -121,7 +136,7 @@ export function holdDownBoxes(lanes, baseBounds, lidBounds, stripHeight) {
   const stripTop = STORE.floor + stripHeight + STORE.holdClear;
   for (let i = 0; i < STORE.holdPads; i++) {
     const cx = (i - (STORE.holdPads - 1) / 2) * STORE.padPitch;
-    box(cx - STORE.padWidth / 2, cx + STORE.padWidth / 2, L.band + 0.3, L.band + STORE.band - 0.3, stripTop);
+    box(cx - STORE.padWidth / 2, cx + STORE.padWidth / 2, L.band + 0.3, L.band + L.plan.span - 0.3, stripTop);
   }
   return out;
 }
@@ -161,27 +176,34 @@ function withScope(wasm, fn) {
 }
 const cube = (wasm, k, x0, x1, y0, y1, z0, z1) => k(wasm.Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0]));
 
-// The case base with spare strip slots for strips `thick` mm thick. Unchanged when its own slots fit.
-export function caseBaseSlots(wasm, mesh, lanes, thick) {
-  const plan = stripSlots(thick);
-  if (plan.original) return mesh;
+// Build the rack and lane walls from the same layout that places the matching lid ribs.
+export function caseBaseSlots(wasm, mesh, L) {
   return withScope(wasm, (k, made) => {
-    const L = CASE_LAYOUT[lanes], X = STORE.inside, y0 = L.band;
-    let m = toManifold(wasm, mesh, made);
-    m = k(m.add(cube(wasm, k, -X - 0.5, X + 0.5, y0 - 0.05, y0 + STORE.band, STORE.floor - 0.1, STORE.slotTop)));
+    const { plan, lanes, band } = L, { inside, floor, slotTop, rib } = STORE;
+    const solids = [toManifold(wasm, mesh, made)];
+    const wall = (a, b, h) => solids.push(cube(wasm, k, -inside - 0.5, inside + 0.5, a, b, floor - 0.1, h));
+    wall(band - 0.05, band + plan.span, slotTop);
+    for (const [a] of lanes.slice(1)) wall(a - rib, a, 10);
     const cuts = [];
     for (let j = 0; j < plan.count; j++) {
-      const a = y0 + j * (plan.width + plan.rib);
-      cuts.push(cube(wasm, k, -X, X, a, a + plan.width, STORE.floor, STORE.slotTop + 1));
+      const a = band + j * plan.span / plan.count;
+      cuts.push(cube(wasm, k, -inside, inside, a, a + plan.width, floor, slotTop + 1));
     }
-    return toMesh(k(m.subtract(k(wasm.Manifold.union(cuts)))));
+    // Circular finger notches in both end walls. The rack notch follows the rack's clear width.
+    const notch = (y, r) => {
+      const tool = k(k(wasm.Manifold.cylinder(6, r, r, 160)).rotate([0, 90, 0]));
+      for (const x of [-120, 120]) cuts.push(k(tool.translate([x - 3, y, 21])));
+    };
+    notch(band + (plan.span - rib) / 2, 6);
+    for (const [a, b] of lanes) notch((a + b) / 2, 8);
+    return toMesh(k(k(wasm.Manifold.union(solids)).subtract(k(wasm.Manifold.union(cuts)))));
   });
 }
 
 // The case lid with the hold-down ribs and pads (base: the base mesh it closes on, for where its inside is).
-export function caseLidHoldDown(wasm, mesh, base, lanes, stripHeight) {
+export function caseLidHoldDown(wasm, mesh, base, layout, stripHeight) {
   return withScope(wasm, (k, made) => {
-    const boxes = holdDownBoxes(lanes, boundsOf(base), boundsOf(mesh), stripHeight);
+    const boxes = holdDownBoxes(layout, boundsOf(base), boundsOf(mesh), stripHeight);
     const add = boxes.map(b => cube(wasm, k, b.x[0], b.x[1], b.y[0], b.y[1], b.z[0], b.z[1]));
     return toMesh(k(toManifold(wasm, mesh, made).add(k(wasm.Manifold.union(add)))));
   });
@@ -213,24 +235,27 @@ export function dividerHoldDown(wasm, mesh) {
 // in y) as the lid lies, which reads the right way round on the closed case. style engraved cuts it 0.6 mm deep,
 // twoColor also returns the inlay that fills the cut (its own color), none leaves the top plain. The original
 // CABLE BUDDY lettering is kept as it is unless the text or its size changes.
-export function lidText(wasm, font, mesh, lanes, { text = STORE.defaultText, style = 'engraved', size = STORE.defaultSize } = {}) {
+export function lidText(wasm, font, mesh, layout, { text = STORE.defaultText, style = 'engraved', size = STORE.defaultSize } = {}) {
   const original = text === STORE.defaultText && Math.abs(size - STORE.defaultSize) < 1e-9;
   if (style === 'engraved' && original) return { body: mesh, inlay: null };
   if (style === 'twoColor' && !original) style = 'twoColorText';
   return withScope(wasm, (k, made) => {
-    const L = CASE_LAYOUT[lanes], d = STORE.textDepth, [bx0, bx1, bh] = STORE.textBox;
+    const d = STORE.textDepth, [bx0, bx1, bh] = STORE.textBox;
     const lid = toManifold(wasm, mesh, made);
     if (style === 'twoColor') {
-      const space = cube(wasm, k, bx0, bx1, L.textY - bh, L.textY + bh, 0, d);
+      const space = cube(wasm, k, bx0, bx1, -bh, bh, 0, d);
       return { body: mesh, inlay: toMesh(k(space.subtract(lid))) };
     }
     const lo = boundsOf(mesh).lo, hi = boundsOf(mesh).hi, room = 2 * STORE.inside - 20;
     // Fill the old lettering (and anything else in that face) back to a plain top.
-    let body = k(lid.add(cube(wasm, k, -STORE.inside + 2, STORE.inside - 2, L.textY - Math.min(size, 25) - 2, L.textY + Math.min(size, 25) + 2, 0, d + 0.1)));
+    let body = k(lid.add(cube(wasm, k, -STORE.inside + 2, STORE.inside - 2, -bh, bh, 0, d + 0.1)));
     if (style === 'none' || !text.trim()) return { body: toMesh(body), inlay: null };
     const o = labelOutline(font, text.trim(), size, room);
     if (!o.contours.length) return { body: toMesh(body), inlay: null };
-    const contours = o.contours.map(c => c.map(([u, v]) => [u, L.textY - (v - size / 2)]).reverse());
+    const ys = o.contours.flat().map(p => p[1]);
+    const min = Math.min(...ys), max = Math.max(...ys), mid = (min + max) / 2;
+    const scale = Math.min(1, (layout.width - 8) / (max - min));
+    const contours = o.contours.map(c => c.map(([u, v]) => [scale * u, scale * (mid - v)]).reverse());
     const section = k(new wasm.CrossSection(contours, 'NonZero'));
     const cutter = k(k(section.extrude(d + 1)).translate([0, 0, -1]));
     const inlay = k(k(section.extrude(d)).intersect(cube(wasm, k, lo[0], hi[0], lo[1], hi[1], 0, d)));

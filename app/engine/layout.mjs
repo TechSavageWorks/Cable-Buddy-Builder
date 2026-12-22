@@ -164,6 +164,8 @@ export function towerSpot(entries, printer) {
   return [W - m - w, D - m - d];
 }
 
+export class PlateFitError extends Error {}
+
 // groups: [{ title, multiColor, items: [{ name, parts }] }]  ->  plates: [{ title, multiColor, entries, tower }]
 export function layoutPlates(groups, printer = PRINTERS.bambu256) {
   const plates = [];
@@ -175,7 +177,14 @@ export function layoutPlates(groups, printer = PRINTERS.bambu256) {
     let packed = gridPack(items, printer, blocks);
     const neat = !!packed;
     if (!packed) packed = shelfPack(items, printer, blocks);
-    if (!packed) packed = items.map(it => placeAlone(it, printer, blocks) || (() => { throw new Error(it.name + ' does not fit the ' + printer.bed.join(' x ') + ' mm bed.'); })());
+    if (!packed) packed = items.map(it => {
+      const plate = placeAlone(it, printer, blocks);
+      if (plate) return plate;
+      const reason = g.multiColor ? ' and the prime tower' : '';
+      const advice = g.multiColor ? 'Try one color.' : 'Try fewer lanes or Auto for the spare strip slots.';
+      throw new PlateFitError(it.name + ' needs more space on this ' + printer.bed.join(' x ') +
+        ' mm bed after allowing for the blocked corner' + reason + '. ' + advice + ' You can also save STLs for a larger bed.');
+    });
     packed.forEach((entries, i) => {
       if (!neat) center(entries, printer, blocks);
       const title = g.title + (packed.length > 1 ? ' (' + (i + 1) + ' of ' + packed.length + ')' : '');

@@ -48,6 +48,15 @@ test('the page loads nothing from the internet and has no inline script or style
   assert(!/<style/i.test(html), 'style element');
 });
 
+test('the case controls offer every size, Auto and one to four rack slots, and six hinges', () => {
+  const html = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8');
+  const choices = id => [...html.split('<select id="' + id + '">')[1].split('</select>')[0].matchAll(/value="(\d+)"/g)].map(m => Number(m[1]));
+  assert.deepEqual(choices('lanes'), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(choices('rackSlots'), [0, 1, 2, 3, 4]);
+  assert.match(html, /id="hinges" type="number" min="1" max="6"/);
+  assert.equal(html.split('id="slotNote"').length, 2);
+});
+
 test('every desktop script parses', () => {
   for (const name of fs.readdirSync(path.join(root, 'app')).filter(n => n.endsWith('.cjs')))
     new vm.Script(fs.readFileSync(path.join(root, 'app', name), 'utf8'), { filename: name });

@@ -93,6 +93,14 @@ function tongueSupport(T, wall, dx = 0) {
 }
 
 // ---------------------------------------------------------------- module (CableBuddy_Module.py)
+// The original X12 still has its numbers engraved 0.5 mm into both sides. Fill only the
+// two lettering bands before machining the pockets. Otherwise the 2 of 12 leaves two
+// bites in the even-side dovetail, and a short custom pocket exposes more old digits.
+function unnumberedModule(T, stock) {
+  return T.union([stock, ...F.SURFACES.map(([y, s]) =>
+    T.box(163, Math.min(y, y - s * 0.65), -9.6, 100.25, 0.65, 8.7))]);
+}
+
 function moduleCuts(T, d) {
   const cuts = [], L = d.PocketLength, slope = d.DovetailSlope, depth = d.PocketDepth, zf = F.BACK_Z + d.PocketFloor;
   for (const [surface, s] of F.SURFACES) {
@@ -183,8 +191,8 @@ export const hasLatch = d => stripLock(d) === 2;
 // and a gap behind. Modules and the fit block print with z upright, so the beam lies in the layers and bends within
 // them. The 0.1.29 beam ran up and down the channel, held at the top and the bottom; it bent across the layer lines
 // and split between layers (owner's prints: weak, broke inward). Every slit and gap is at least 0.6 mm, one and a
-// half lines of a 0.4 nozzle, and the beam is two lines thick. Printed upright, the beam and the window top
-// bridge LATCH.span over their slits. Behind the middle wall the solid between the ports runs from 5.85 mm left of
+// half lines of a 0.4 nozzle, and the beam is two lines thick. The upper and lower edges of both the opening
+// and the beam slope at 45 degrees. Behind the middle wall the solid between the ports runs from 5.85 mm left of
 // the key to 5.15 mm right of it, so 8.6 mm leaves wall at both ends of the beam.
 export const LATCH = Object.freeze({ beam: 0.8, span: 8.6, height: 2.4, slit: 0.6, gap: 0.6, width: 2.5, clear: 0.15, flat: 0.4, slope: 1.5 });
 // The latch in the channel of the center key at xc in a pocket wall at yw (s +1: the pocket opens to +y).
@@ -195,9 +203,15 @@ function latchDims(d) {
   return { tk, tc, back: tc + L.beam + L.gap };
 }
 function latchCuts(T, d, xc, yw, s, zc) {
-  const L = LATCH, { tc, back } = latchDims(d), hw = L.height / 2 + L.slit, hb = L.height / 2;
-  const P = (t0, t1, z0, z1) => T.prismYZ([[t0, z0], [t1, z0], [t1, z1], [t0, z1]].map(([t, z]) => [yw - s * t, z]), xc - L.span / 2, L.span);
-  return T.k(P(-0.1, back, zc - hw, zc + hw).subtract(P(tc, tc + L.beam, zc - hb, zc + hb)));
+  const L = LATCH, { tc, back } = latchDims(d);
+  // Measure the slit perpendicular to its slope. The mid-thickness height preserves
+  // the spring's cross-sectional area, and the ridge still meets the existing key.
+  const ramp = (front, rear, gap) => {
+    const half = t => L.height / 2 + L.beam / 2 + tc - t + gap * Math.SQRT2;
+    return T.prismYZ([[front, -1], [rear, -1], [rear, 1], [front, 1]]
+      .map(([t, side]) => [yw - s * t, zc + side * half(t)]), xc - L.span / 2, L.span);
+  };
+  return T.k(ramp(-0.1, back, L.slit).subtract(ramp(tc, tc + L.beam, 0)));
 }
 // The ridge on the beam: it stands KeyGap + LatchCatch out of the channel back, LatchCatch into the key.
 function latchRidge(T, d, xc, yw, s, zc, zf) {
@@ -389,7 +403,7 @@ export async function buildParts(wasm, font, params, request) {
   try {
     if (request.module || request.moduleSupported) {
       const base = T.k(await baseMesh(wasm, 'module-x12.stl'));
-      let mod = T.k(base.subtract(moduleCuts(T, d)));
+      let mod = T.k(unnumberedModule(T, base).subtract(moduleCuts(T, d)));
       if (hasLatch(d) && keyOffsets(d).includes(0)) mod = T.k(mod.add(T.union(F.SURFACES.map(([surface, s]) => latchRidge(T, d, F.CX, surface - s * d.PocketDepth, s, F.ZC, F.BACK_Z + d.PocketFloor)))));
       if (request.module) out.module = plain(mod);
       if (request.moduleSupported) out.moduleSupported = plain(T.k(mod.add(tongueSupport(T, d.TongueSupportWall))));

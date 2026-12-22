@@ -1002,16 +1002,45 @@ test('strip locks: the dovetail key holds by its keys alone, the spring latch cl
   assert.equal(hk.mod.genus(), 1 + 2, 'one beam per pocket, held at both ends');
   // The spring is a level beam across the channel back, held at both ends, so it bends within the print layers
   // (owner: the 0.1.29 upright bridge split between layers). Probed in the +y pocket: the pocket back is at y 10.9,
-  // the channel back (the beam's face) 1.05 behind it; the beam is 0.8 thick, 2.4 tall and 8.6 long at mid-height.
+  // the channel back (the beam's face) 1.05 behind it. The 0.8 mm thick beam is 2.4 tall at mid-thickness.
   const probe = (x, y, z) => hk.mod.intersect(w.Manifold.cube([0.1, 0.1, 0.1], true).translate([x, y, z])).volume() > 0.0009;
   const CX = 214.83, ZC = -4.55;
   assert(probe(CX, 9.45, ZC) && probe(CX + 3.8, 9.45, ZC) && probe(CX - 3.8, 9.45, ZC), 'the beam runs across the channel');
   assert(!probe(CX, 8.75, ZC) && !probe(CX + 3.8, 8.75, ZC), 'a gap behind the beam, at least 0.6 deep');
   assert(probe(CX, 8.2, ZC), 'solid wall behind the gap');
-  assert(!probe(CX, 9.45, ZC + 1.5) && !probe(CX, 9.45, ZC - 1.5), 'a 0.6 slit above and below the beam');
+  assert(!probe(CX, 9.45, ZC + 1.5) && !probe(CX, 9.45, ZC - 1.5), 'clear on both sides of the beam');
   assert(probe(CX - 4.6, 9.45, ZC) && probe(CX + 4.6, 9.45, ZC), 'held at both ends');
   assert(probe(CX, 9.45, ZC + 2.5) && probe(CX, 9.45, ZC - 2.5), 'whole above and below the window');
-  assert(!probe(CX + 3.8, 10.4, ZC) && probe(CX + 3.8, 10.4, ZC + 2.5), 'the window behind the strip is only at mid-height');
+  assert(!probe(CX + 3.8, 10.4, ZC) && probe(CX + 3.8, 10.4, ZC + 3.2), 'the window ends before the pocket lip');
+  // Probe both faces of the ramps at two depths. Moving 0.5 mm into the wall
+  // must move the edge 0.5 mm toward the middle. The free gap is normal to it.
+  const ramps = (body, cx, wall, side, zc) => {
+    const solid = (depth, z) => {
+      const sample = w.Manifold.cube([0.04, 0.04, 0.04], true).translate([cx + 1.55, wall - side * depth, zc + z]);
+      const cut = body.intersect(sample);
+      const filled = cut.volume() > 0.000032;
+      cut.delete(); sample.delete();
+      return filled;
+    };
+    for (const dir of [-1, 1]) {
+      for (const t of [1.2, 1.7]) {
+        const beamEdge = 1.6 + 1.05 - t, wallEdge = beamEdge + 0.6 * Math.SQRT2;
+        assert(solid(t, dir * (beamEdge - 0.05)) && !solid(t, dir * (beamEdge + 0.05)), '45 degree beam edge');
+        assert(!solid(t, dir * (wallEdge - 0.05)) && solid(t, dir * (wallEdge + 0.05)), 'parallel 45 degree window');
+      }
+    }
+  };
+  for (const side of [-1, 1]) {
+    ramps(hk.mod, CX, -3 + side * 13.9, side, ZC);
+    for (const x of [-15, 15]) ramps(hk.block, x, side * 2.85, side, 9.45);
+  }
+  for (const body of [hk.mod, key.mod, snapParts.mod]) {
+    // The old 2 in 12 used to leave an arc and a separate foot at this outside corner.
+    const rim = w.Manifold.cube([0.18, 0.06, 8.6]).translate([163.36, 12.44, -9.5]);
+    const missing = rim.subtract(body);
+    assert(missing.volume() < 0.00001, 'the old engraving must be filled before cutting the pocket');
+    missing.delete(); rim.delete();
+  }
   assert(probe(CX, 10.0, ZC) && !probe(CX, 10.0, ZC - 0.9), 'the ridge stands out at mid-height only');
   // With the latch the fit block grows so the two facing latches keep wall between them.
   const bb = m => { const b = m.boundingBox(); return b.max[1] - b.min[1]; };

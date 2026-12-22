@@ -39,15 +39,15 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 - **Number strips:** first number, an optional prefix such as `A`, four numbering orders named for the equipment that uses them (top odd and bottom even as on Cisco, Ubiquiti UniFi, HPE Aruba, Netgear and Juniper switches and vertical-numbered patch panels, top even and bottom odd as on MikroTik CRS326 switches, in order on each module, or the whole top row first as on standard 48-port patch panels), a separate turn for the top and bottom numbers (0, 90, 180 or 270 degrees), Flip strips for modules hung upside down, and a **Style** of 2 color, engraved or **Blank**. Blank prints both strips of every module with no numbers. **Extra blank strips** adds spares, and they print on their own too: untick **Print module strips** and set **Extra blank strips**.
 - **Loop end caps** (in **Attachments**, with the other end caps): F and M caps with a tab and a 16 mm hole for hanging a chain of modules. On cap M the tab also closes the strap opening below the cap's outer wall: the loop does the hanging.
 - **Case** with 1 to 6 lanes, 1 to 6 hinges and 0 to 6 locks. New cases start with 3 hinges and 2 locks. Builder prints one clasp per lock and keeps the counts in your existing settings. Match the counts on the base and lid.
-- **Spare strip slots** can run on Auto or use a count from 1 to 4. Each slot holds two strips. Auto fits three 3.8 mm slots for the standard key snap. Choosing four widens the three-lane case from 118.2 to 121.8 mm. Use the matching base and lid.
+- **Spare strip slots** start at **3 universal slots**. Each holds two strips end to end and is 3.8 mm wide, enough for all three standard locks. **Auto** fits four 2.9 mm slots for Spring latch or three 3.8 mm slots for Key snap. A count from 1 to 4 sizes the slots to your current strips. Four Key snap slots widen the three-lane case from 118.2 to 121.8 mm. Use the same settings for both halves.
 - **Hold the parts down** adds ribs and pads inside the lid, leaving 0.5 mm above the parts. Removable lane dividers have notches to clear the ribs. Their spring fingers compress by 0.25 mm per side for grip.
 - **Lid text:** your own words on the lid (**Lid text**, one line), **Engraved**, **2 color** (an inlay in its own color, the Numbers color unless you set **Lid text** under **Colors**) or **None**, at any **Lid text size**. CABLE BUDDY at size 12 is the original lettering.
 - **Attachments:** the loop end caps, the original end caps and long end caps, link and extension adapters, the LC fiber adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once.
 
 ### Set the fit
 - **Strip fit test:** a small block and test strips with their gap printed on them, with the center key and its snap. Print it first: it is much quicker than a module.
-- **Center key:** a dovetail key on the back of each strip slides down a channel in the pocket wall and holds the middle of the strip in, so it cannot bow out. Choose 0 to 3 keys and set their width, depth, length, gap and snap height under **Center key**; the fit test tries the key too.
-- **Strip lock:** choose what holds each strip down under **Strip lock**. **Key snap** (the default) clicks a bump on the middle key over a lip near the bottom of the pocket. **Dovetail key** holds the strip by its dovetail keys alone: no snap bump and nothing at the pocket floor, so it slides down free and stays by the fit of its keys (needs at least one key). **Spring latch** sits in the center dovetail: the key holds the strip in, and a level spring beam across the back of its channel, held at both ends, carries a ridge that clicks into a notch in the key at mid-height; the beam lies in the print layers, so it bends without splitting them (needs a center key). Every lock is centered on the strip, so a strip still fits turned over or in the other pocket. The fit test carries the lock you pick.
+- **Center key** controls the dovetails that keep the middle of the strip against the module. New projects use one key. Spring latch works with one or three keys.
+- **Strip lock** starts on **Spring latch**. A flexible beam in the center channel clicks into a notch on the key. **Key snap** uses a bump that clicks over a lip near the bottom of the pocket. **Dovetail key** holds the strip by the fit of the keys alone. Print a matching fit test, module and strips for the lock you choose. Saved settings keep their previous lock and colors.
 - **Settings by group:** Strip fit, Center key, Strip lock, Snap, Numbers, Loop end caps, Printing and Pocket shape (advanced). Each setting has a slider, its default and a **Reset** button.
 - **Checks as you type:** settings that cannot work together are named in the footer before you save.
 
@@ -66,7 +66,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <details open>
 <summary><b>Assembled view</b></summary>
 <br>
-<img src="docs/images/assembled.png" alt="A Cable Buddy module with loop end caps and a white number strip reading 1 to 11 in the 3D view, with the Show, Module, Tongue end and Slot end pickers, the Strips and Numbers chips and the Ends out and Strips out sliders above it" width="900">
+<img src="docs/images/assembled.png" alt="A teal Cable Buddy module with orange loop end caps and yellow numbers on a blue strip in the assembled view" width="900">
 </details>
 
 <details>
@@ -76,13 +76,19 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 </details>
 
 <details>
+<summary><b>Spring latch and the numbered strips</b></summary>
+<br>
+<img src="docs/images/spring.png" alt="The Spring latch selected with 0.12 mm catch and eight blue strips numbered 1 to 48 in yellow" width="900">
+</details>
+
+<details>
 <summary><b>The case with its lid open and the default rack</b></summary>
 <br>
 <img src="docs/images/case-open.png" alt="The 3-lane case in the Assembled view with its lid open on the hinge and a clasp hanging open from each of its two locks, with Show set to Case, the Lid slider at 110 degrees" width="900">
 </details>
 
 <details>
-<summary><b>Four slots for eight spare strips</b></summary>
+<summary><b>Four wide slots for eight Key snap strips</b></summary>
 
 With six lanes and four full-size slots, Builder turns each single-color shell clockwise to clear the X1 bed’s front-left corner. Open the 3MF as a project. Keep both shells in their supplied positions, with no brim or added supports. The mounts come within 1 mm of a bed edge. Check the usable area on your printer before slicing.
 
@@ -92,13 +98,13 @@ With six lanes and four full-size slots, Builder turns each single-color shell c
 <details>
 <summary><b>Colors for each group and each part</b></summary>
 <br>
-<img src="docs/images/colors.png" alt="The Colors card with the Case group set to blue and Each part open, beside the open case in the Assembled view drawn in blue with orange clasps" width="900">
+<img src="docs/images/colors.png" alt="The MakerWorld colors in Builder, with a teal base, blue lid, orange clasps and the individual part color controls open" width="900">
 </details>
 
 <details>
 <summary><b>One plate selected</b></summary>
 <br>
-<img src="docs/images/plate.png" alt="Plate 2 of 8, four modules port side down on a see-through bed, outlined in purple and picked in the plate list on the right" width="900">
+<img src="docs/images/plate.png" alt="Plate 2 of 8 shows four teal modules with the port openings on the bed" width="900">
 </details>
 
 <details>
@@ -131,7 +137,7 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 - Windows 10 or 11, 64-bit.
 - [Bambu Studio](https://bambulab.com/en/download/studio) to slice the saved project.
 - A printer with a 256 by 256 mm bed. The project is set up for a Bambu Lab X1 Carbon with a 0.4 mm nozzle and PLA; Bambu Studio can switch the printer before you slice.
-- An AMS or another way to load three filaments for the two-color strips (or choose **Engraved** strips for one color).
+- The default project uses four filament colors across the plates. Only the two-color strips need two colors on the same plate. For single-color strips, choose **Engraved**.
 
 ## Getting started
 
@@ -146,7 +152,7 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 ## How to use
 
 - **Assembled** and **Print plates** switch the 3D view. In **Assembled**, **Show** picks any part that can print; drag **Lid** to unclasp and open the case, **Ends out** to slide the end parts off and **Strips out** to slide the strips out; **Section**, **Cut** and **Flip side** cut the view open. For the module chain, pick the **Module** and what goes on the **Tongue end** and **Slot end** at the top of the view, and use the **Strips** and **Numbers** chips; the view keeps its angle. Double-click to fit a longer chain. In **Print plates**, click a numbered thumbnail, click a plate in the view, or use the arrows beside the plate name. **All plates** shows the whole grid.
-- **Colors** sets one color for each group: Modules and caps, Number strips, Numbers, Case, Attachments and Strip fit test. Case, Attachments and Strip fit test follow Modules and caps until you give them their own. Open **Each part** to color any kind of part on its own, such as the clasps or one attachment; **Reset** puts a part back to its group's color. Each different color becomes one filament slot in Bambu Studio, up to 16.
+- **Colors** sets a color for each group. The standard case uses a teal base and blue lid. The one-lane pair is teal and the two-lane pair is blue so each pair can share a single-color plate. Change **Case** to use one color for both halves. Open **Each part** to change individual parts, including the orange clasps and caps. **Reset** returns a part to its group or preset color. Each different color becomes a filament slot in Bambu Studio, up to 16.
 - A **2 colors** (or more) badge marks a plate whose parts use more than one filament; it keeps room for a prime tower.
 - The **?** next to a setting explains it. The **?** at the top right opens the built-in guide.
 - The sun and moon button switches between system, light and dark themes.
@@ -177,7 +183,7 @@ Every attachment (end caps, long end caps, loop end caps, hangers, SFP short par
 <details>
 <summary><b>Two-color or engraved strips</b></summary>
 
-**2 color** prints white strips with black numbers inlaid, on their own plate with a prime tower. **Engraved** cuts the numbers into single-color strips, which print with the modules and need no filament changes. **Blank** prints the strips plain, with no numbers. Set the colors under **Colors**.
+**2 color** gives you blue strips with yellow numbers inlaid, on their own plate with a prime tower. **Engraved** cuts the numbers into single-color strips. **Blank** leaves the strips plain. Change the colors under **Colors**. Expand **Each part** for the lid, caps and other individual pieces.
 </details>
 
 ## Updates and settings
@@ -200,11 +206,11 @@ The app checks this repository's releases when it starts and every few minutes w
 
 - **Open in Bambu Studio says Bambu Studio was not found:** click **Find Bambu Studio** and pick `bambu-studio.exe` (normally in `C:\Program Files\Bambu Studio`). The project is already in `Documents\Cable Buddy Builder`.
 - **The footer lists a problem and Save 3MF is grayed out:** the named settings cannot work together. Change one of them or click **Reset** beside it.
-- **Strips are too tight or too loose:** print the strip fit test again and change **Strip end gap** by 0.05 mm. A strip that bows out in the middle is too long: raise the gap, and keep **Keys per strip** at 1 or more. If a key is hard to slide in, raise **Key gap** by 0.05 mm. If the middle of a strip stops short and has to be pressed in from the front, lower **Key snap height**; if a strip slides up out of its pocket too easily, raise it by 0.1 mm.
+- **Strips are too tight or too loose.** Print the matching fit test and change **Strip end gap** by 0.05 mm at a time. For a key that binds in the channel, increase **Key gap** by 0.05 mm. If you already printed modules, make sure the lock and key count match before adjusting the fit.
 - **Number strips do not stay down, or the snap is too hard to push in:** try another **Strip lock** in the fit test: **Dovetail key** holds by the keys alone, and **Spring latch** clicks in the center key channel. Raise **Latch catch** to hold harder.
-- **Number strips jam on the way down or have to be pressed in from the front:** use 0.1.24 or later and reprint the modules; the snap bump now slides down free and only clicks at the bottom. Set **Key snap height** to 0.90 if your saved settings still have 0.70.
+- **Changing the click.** With Spring latch, adjust **Latch catch** in small steps from 0.12 mm. With Key snap, adjust **Key snap height** from 0.90 mm. Lower values make the click lighter. Print a fresh fit test after each change.
 - **The case will not fit a plate.** Choose engraved or plain lettering to avoid reserving a prime tower for a second color. If a custom strip size still makes the case too wide, set **Spare strip slots** to **Auto**, choose fewer lanes or use **Save STLs** for a bed with more usable space.
-- **Keyed strips do not fit the case's spare strip slots:** print the case again with this version; its slots are made for the strips your settings make. A case printed before 0.1.22 has 2.9 mm slots, too narrow for a strip with a center key.
+- **The spare strips do not fit the rack.** The 2.9 mm slots fit a standard Spring latch strip. Standard Key snap strips with a center bump need the wider 3.8 mm slots. Choose **3 universal slots** to store either type. If you change the rack, print a matching base and lid.
 - **Modules or attachments rattle or slide out of their lanes when the case is carried:** tick **Hold the parts down** and print the lid (and any lane dividers) again.
 - **Bambu Studio asks about the printer or filaments:** keep the project's settings, or pick your own printer and filaments before slicing.
 - **The app takes a while to open:** it unpacks itself every time it starts and shows a **Starting** picture meanwhile. On a busy PC that can take a minute or more. Wait for it; opening it again does not make it faster.

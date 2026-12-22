@@ -1,7 +1,7 @@
 // The window: settings panel, live 3D preview, print plates and saving the 3MF.
-import { PARAMS, GROUPS, DEFAULTS, problems as paramProblems, derive } from './engine/params.mjs';
+import { PARAMS, GROUPS, DEFAULTS, problems as paramProblems, derive, stripLock } from './engine/params.mjs';
 import { caseLayout, stripSlots, STORE } from './engine/case.mjs';
-import { DEFAULT_CONFIG, normalizeConfig, stripPlan, moduleCount, caseLanes } from './engine/build.mjs';
+import { DEFAULT_CONFIG, normalizeConfig, normalizeSavedConfig, stripPlan, moduleCount, caseLanes } from './engine/build.mjs';
 import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
 import { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, VIEWS, LID, CLASP, TURN_Z_180, END_DIRECTION, claspMatrices, claspAngle, lidSlider, lidFromSlider, normalizeAssembly, assemblyPlan, multiply, translate, lidMatrix, rowBeside, fitStripMatrices } from './engine/assembly.mjs';
@@ -9,7 +9,7 @@ import { readAsset, parseStl, bounds } from './engine/mesh.mjs';
 import { COLOR_GROUPS, COLOR_PARTS, partColor, groupColor, colorPattern } from './engine/colors.mjs';
 import { zipSync } from '../node_modules/fflate/esm/browser.js';
 
-const SCHEMA = 2; // 2 (0.1.21): config.colors, strips.style twoColor (were colours, twoColour); older versions must not overwrite it
+const SCHEMA = 3; // Universal rack mode is a string. Older versions can only store a slot count.
 const desk = window.CableBuddyDesktop || null;
 const $ = id => document.getElementById(id);
 const App = window.CableBuddyApp = { ready: false, busy: false };
@@ -119,7 +119,7 @@ function bindControls() {
   $('prefix').addEventListener('change', () => edit(c => { c.strips.prefix = $('prefix').value; }));
   $('caseText').addEventListener('change', () => edit(c => { c.case.text = $('caseText').value; }));
   $('lanes').addEventListener('change', () => edit(c => { c.case.lanes = Number($('lanes').value); }));
-  $('rackSlots').addEventListener('change', () => edit(c => { c.case.rackSlots = Number($('rackSlots').value); }));
+  $('rackSlots').addEventListener('change', () => edit(c => { c.case.rackSlots = $('rackSlots').value; }));
   $('numbering').addEventListener('change', () => edit(c => { c.strips.numbering = $('numbering').value; }));
   for (const [id, [, set]] of Object.entries(checks)) $(id).addEventListener('change', () => edit(c => set(c, $(id).checked)));
   for (const [id, [, set]] of Object.entries(segments)) {
@@ -135,7 +135,7 @@ function bindControls() {
   $('resetAll').addEventListener('click', async () => {
     const ok = await dialog('Reset everything?', [p('Every part count, number setting, color and measurement goes back to its default.')],
       [{ label: 'Cancel' }, { label: 'Reset all', value: 'yes', kind: 'danger' }]);
-    if (ok === 'yes') edit(c => { Object.assign(c, structuredClone(DEFAULT_CONFIG)); c.params = {}; });
+    if (ok === 'yes') edit(c => Object.assign(c, structuredClone(DEFAULT_CONFIG)));
   });
 }
 
@@ -210,7 +210,7 @@ function buildColorCard() {
     $('colorGroups').append(colorRow('cg_' + g.id, g.title,
       v => editColors(c => { c.colors[g.id] = v; }),
       () => editColors(c => { c.colors[g.id] = g.def; }),
-      followsBody ? 'Back to the Modules and caps color' : 'Back to ' + g.def));
+      g.id === 'case' ? 'Back to the default case colors' : followsBody ? 'Back to the Modules and caps color' : 'Back to ' + g.def));
   }
   for (const g of COLOR_GROUPS) {
     const h = document.createElement('h3'); h.textContent = g.title; $('colorParts').append(h);
@@ -229,14 +229,16 @@ function renderColors() {
     const input = $('cg_' + g.id), row = input.closest('.param');
     input.value = groupColor(c, g.id).toLowerCase();
     row.classList.toggle('changed', g.def === null ? c[g.id] !== null : c[g.id] !== g.def);
-    row.querySelector('.follows').textContent = g.def === null && c[g.id] === null ? 'Same as Modules and caps' : '';
+    row.querySelector('.follows').textContent = g.id === 'case' && c.shellPalette && !c.case
+      ? 'MakerWorld case colors' : g.def === null && c[g.id] === null ? 'Same as Modules and caps' : '';
   }
   let own = 0;
   for (const part of COLOR_PARTS) {
     const input = $('cp_' + part.key), row = input.closest('.param'), set = Boolean(c.parts[part.key]);
     input.value = partColor(c, part.key).toLowerCase();
     row.classList.toggle('changed', set);
-    row.querySelector('.follows').textContent = set ? '' : 'Same as ' + COLOR_GROUPS.find(x => x.id === part.group).title;
+    const profileLid = part.key === 'caseLid' && c.shellPalette === 'split' && !c.case;
+    row.querySelector('.follows').textContent = set ? '' : profileLid ? 'MakerWorld lid color' : 'Same as ' + COLOR_GROUPS.find(x => x.id === part.group).title;
     if (set) own++;
   }
   $('colorPartsCount').textContent = own ? own + ' set' : '';
@@ -372,7 +374,7 @@ function render() {
       row.querySelector('input[type=number]').value = round(v);
       row.querySelector('input[type=range]').value = v;
       // Settings for one lock rest while another is picked; the key snap height and the snap group go with Key snap.
-      const lock = Math.round(config.params.StripLock ?? 0);
+      const lock = stripLock(config.params);
       const idle = (prm.lock !== undefined && ![].concat(prm.lock).includes(lock)) || ((prm.key === 'KeyBump' || prm.group === 'snap') && lock !== 0);
       row.classList.toggle('idle', idle);
       for (const el of row.querySelectorAll('input, button.reset')) el.disabled = idle;
@@ -904,7 +906,7 @@ async function loadSettings() {
   let s = null;
   try { s = desk ? await desk.loadSettings() : JSON.parse(localStorage.getItem('cbb-settings') || 'null'); } catch { s = null; }
   if (!s || typeof s !== 'object') return;
-  if (s.config) config = normalizeConfig(s.config);
+  if (s.config) config = normalizeSavedConfig(s.config);
   if (THEMES.includes(s.theme)) theme = s.theme;
   if (typeof s.lastFolder === 'string') lastFolder = s.lastFolder;
   if (s.shown && typeof s.shown === 'object') for (const k of PARTS) if (typeof s.shown[k] === 'boolean') shown[k] = s.shown[k];

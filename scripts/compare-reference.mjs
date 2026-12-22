@@ -55,7 +55,7 @@ const part = (parts, key) => {
   return parts[key];
 };
 
-const cfg = { modules: { count: 1, orientation: 'portDown' }, strips: { enabled: true, start: 1, numbering: 'oddEven', style: 'twoColor', blanks: 1 }, caps: { f: 1, m: 1 }, fitTest: { enabled: true, gaps: [0.10, 0.15, 0.20, 0.25] }, case: { lanes: 0 } };
+const cfg = { modules: { count: 1, orientation: 'portDown' }, strips: { enabled: true, start: 1, numbering: 'oddEven', style: 'twoColor', blanks: 1 }, caps: { f: 1, m: 1 }, fitTest: { enabled: true, gaps: [0.15, 0.20, 0.25, 0.30] }, case: { lanes: 0 } };
 const p = await built('print build', cfg);
 // The supported module is made only when modules print port side up, so it needs a build of its own.
 const pUp = await built('print build, port side up', { modules: { count: 1, orientation: 'portUp' }, strips: { enabled: false, blanks: 0 }, caps: { f: 0, m: 0 }, fitTest: { enabled: false }, case: { lanes: 0 } });

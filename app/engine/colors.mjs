@@ -3,10 +3,18 @@
 // until they are given their own color. Every different color in a project is one filament in Bambu Studio.
 import { ACCESSORIES } from './accessories.mjs';
 
+// Match the four filament slots in the published Spring latch project. Apply
+// these part overrides only to a fresh project or an explicit reset.
+const teal = '#00B1B7', blue = '#0A2989', yellow = '#FEC600', orange = '#FF6A13';
+export const DEFAULT_COLORS = Object.freeze({
+  body: teal, strip: blue, numbers: yellow, attachments: orange, shellPalette: 'split',
+  parts: Object.freeze({ capF: orange, capM: orange, clasp: orange, divider: orange, hingeTest: orange }),
+});
+
 export const COLOR_GROUPS = [
-  { id: 'body', title: 'Modules and caps', def: '#5E43B7' },
-  { id: 'strip', title: 'Number strips', def: '#FFFFFF' },
-  { id: 'numbers', title: 'Numbers', def: '#000000' },
+  { id: 'body', title: 'Modules and caps', def: teal },
+  { id: 'strip', title: 'Number strips', def: blue },
+  { id: 'numbers', title: 'Numbers', def: yellow },
   { id: 'case', title: 'Case', def: null },
   { id: 'attachments', title: 'Attachments', def: null },
   { id: 'fitTest', title: 'Strip fit test', def: null },
@@ -37,16 +45,20 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const hex = v => HEX.test(String(v || '')) ? String(v).toUpperCase() : null;
 
 // { body, strip, numbers: '#RRGGBB'; case, attachments, fitTest: '#RRGGBB' or null; parts: { key: '#RRGGBB' } }
-export function normalizeColors(c = {}) {
+export function normalizeColors(c = {}, lanes = 3) {
   const out = {};
   for (const g of COLOR_GROUPS) out[g.id] = hex(c?.[g.id]) || g.def;
+  // MakerWorld pairs the two small shells on one plate. Keep them one color
+  // to avoid an extra plate or a purge every layer. Existing colors stay as saved.
+  if (c?.shellPalette) out.shellPalette = lanes === 1 ? 'teal' : lanes === 2 ? 'blue' : 'split';
   out.parts = {};
   for (const p of COLOR_PARTS) { const v = hex(c?.parts?.[p.key]); if (v) out.parts[p.key] = v; }
   return out;
 }
 
-export const groupColor = (c, id) => c[id] || c.body;
+export const groupColor = (c, id) => c[id] || (id === 'case' && c.shellPalette ? (c.shellPalette === 'blue' ? blue : teal) : c.body);
 export function partColor(c, key) {
+  if (key === 'caseLid' && c.shellPalette === 'split' && !c.case && !c.parts?.caseLid) return blue;
   const p = COLOR_PARTS.find(x => x.key === key);
   return c.parts?.[key] || groupColor(c, p ? p.group : 'body');
 }

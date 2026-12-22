@@ -79,13 +79,17 @@ export const STORE = Object.freeze({
 export const TEXT_SIZE = Object.freeze({ min: 5, max: 30, default: STORE.defaultSize });
 export const TEXT_STYLES = ['engraved', 'twoColor', 'none'];
 
+// Universal matches the three 3.8 mm slots on the Fusion and MakerWorld case.
 // Auto (0) keeps the original footprint, with up to four slots. A specific count takes
 // precedence. Widen both shells when that count needs more than the standard 16.4 mm band.
 const round6 = v => Math.round(v * 1e6) / 1e6;
-export function stripSlots(thick, requested = 0) {
+export const UNIVERSAL_RACK = 'universal';
+export function stripSlots(thick, requested = UNIVERSAL_RACK) {
   const { band, rib, slots, slotClear } = STORE;
-  const width = round6(Math.max(thick + slotClear, requested ? 0 : band / slots - rib));
-  const count = requested || Math.max(1, Math.min(slots, Math.floor(round6(band / (width + rib)))));
+  const universal = requested === UNIVERSAL_RACK;
+  const minimum = universal ? 3.8 : requested ? 0 : band / slots - rib;
+  const width = round6(Math.max(thick + slotClear, minimum));
+  const count = universal ? 3 : requested || Math.max(1, Math.min(slots, Math.floor(round6(band / (width + rib)))));
   const span = round6(Math.max(band, count * (width + rib)));
   return { count, width, rib: round6((span - count * width) / count), span };
 }

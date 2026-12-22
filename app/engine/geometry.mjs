@@ -3,7 +3,7 @@
 // Sources: fusion/CableBuddy_Module.py, CableBuddy_Strips.py, CableBuddy_LoopCaps.py and
 // source/tongue_cut.py, fit_batch.py, loop_batch.py in the Cable Buddy v2 folder.
 
-import { derive } from './params.mjs';
+import { derive, stripLock } from './params.mjs';
 import { readAsset, parseStl } from './mesh.mjs';
 import { labelOutline } from './text.mjs';
 
@@ -172,8 +172,8 @@ function snapTrack(T, d, xc, y, tc, zc, ztop) {
 // without one), 1 the dovetail keys alone (no snap bump, nothing at the floor; owner replaced the 0.1.25 Wedge seat
 // with it), 2 a spring latch.
 export const LOCKS = ['snap', 'key', 'hook'];
-export const lockOf = d => LOCKS[Math.round(d.StripLock ?? 0)] || 'snap';
-export const hasLatch = d => Math.round(d.StripLock ?? 0) === 2;
+export const lockOf = d => LOCKS[stripLock(d)];
+export const hasLatch = d => stripLock(d) === 2;
 
 // Spring latch (owner: a bridge spring, centered, in the dovetail the center key slides down, so the dovetail
 // holds the strip in and the spring in it holds the strip down). A ridge at the strip's mid-height, on the back of

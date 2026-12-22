@@ -3,13 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unzipSync, strFromU8 } from 'fflate';
 import { PARAMS, DEFAULTS, clampParams, problems, derive } from '../app/engine/params.mjs';
-import { build, normalizeConfig, stripPlan, fitGaps } from '../app/engine/build.mjs';
+import { build, DEFAULT_CONFIG, normalizeConfig, normalizeSavedConfig, stripPlan, fitGaps } from '../app/engine/build.mjs';
 import { flushVolume, columns } from '../app/engine/bambu.mjs';
 import { ACCESSORIES, normalizeAccessories } from '../app/engine/accessories.mjs';
 import { readAsset, parseStl, isClosed, meshVolume, bounds } from '../app/engine/mesh.mjs';
 import { checkPlates, PRINTERS } from '../app/engine/layout.mjs';
 import { stlFiles } from '../app/engine/stl.mjs';
-import { caseFeatures, unitPositions } from '../app/engine/case.mjs';
+import { caseFeatures, unitPositions, UNIVERSAL_RACK, stripSlots } from '../app/engine/case.mjs';
 import { loadManifold, F } from '../app/engine/geometry.mjs';
 
 const plain = m => ({ positions: Float64Array.from(m.vertProperties), indices: m.triVerts });
@@ -21,9 +21,28 @@ test('every default is inside its range and gives no problems', () => {
   assert.equal(clampParams({ LoopHole: 'x' }).LoopHole, DEFAULTS.LoopHole);
 });
 
+test('new projects use one Spring latch key and the universal rack without changing saved choices', () => {
+  for (const cfg of [DEFAULT_CONFIG, normalizeConfig(), normalizeConfig({ params: {} }), normalizeSavedConfig(normalizeConfig())]) {
+    assert.deepEqual([cfg.params.StripLock, cfg.params.KeyCount, cfg.case.rackSlots], [2, 1, 'universal']);
+    assert.equal(derive(cfg.params).StripMaxThick, 2.4);
+    assert.deepEqual(fitGaps(cfg), [0.15, 0.20, 0.25, 0.30]);
+  }
+  const legacy = { params: { KeyCount: 2 }, case: { rackSlots: 0 } };
+  assert.equal(normalizeSavedConfig(legacy).params.StripLock, 0);
+  assert.equal(legacy.params.StripLock, undefined);
+  for (const StripLock of [0, 1, 2]) {
+    for (const rackSlots of [0, 1, 2, 3, 4, UNIVERSAL_RACK]) {
+      const cfg = normalizeSavedConfig({ params: { StripLock, KeyCount: 3 }, case: { rackSlots: String(rackSlots) } });
+      assert.deepEqual([cfg.params.StripLock, cfg.params.KeyCount, cfg.case.rackSlots], [StripLock, 3, rackSlots]);
+    }
+  }
+  for (const KeyCount of [0, 2]) assert(problems(clampParams({ KeyCount })).some(p => p.key === 'StripLock'));
+});
+
 test('settings that cannot work are reported against the right setting', () => {
   const keys = p => problems(clampParams(p)).map(x => x.key);
-  assert(keys({ BumpLength: 6, DetentLength: 6 }).includes('BumpLength'));
+  assert(keys({ StripLock: 0, BumpLength: 6, DetentLength: 6 }).includes('BumpLength'));
+  assert.deepEqual(keys({ BumpLength: 6, DetentLength: 6 }), [], 'inactive snap dimensions cannot block Spring latch');
   assert(keys({ StripEngrave: 1.0, StripThick: 1.2 }).includes('StripEngrave'));
   assert(keys({ LoopHole: 20, LoopWidth: 22 }).includes('LoopHole'));
   assert(keys({ LoopHole: 16, LoopReach: 10 }).includes('LoopReach'));
@@ -87,8 +106,10 @@ test('the default project builds, lays out cleanly and writes a complete 3MF', a
   for (const f of ['[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model', '3D/_rels/3dmodel.model.rels', 'Metadata/project_settings.config', 'Metadata/model_settings.config', 'Metadata/slice_info.config'])
     assert(z[f], 'missing ' + f);
   const settings = JSON.parse(strFromU8(z['Metadata/project_settings.config']));
-  assert.deepEqual(settings.filament_colour, ['#5E43B7', '#FFFFFF', '#000000']);
-  assert.deepEqual(settings.flush_volumes_matrix, ['0', '540', '135', '201', '0', '143', '393', '623', '0']);
+  assert.deepEqual(settings.filament_colour, ['#00B1B7', '#0A2989', '#FEC600', '#FF6A13']);
+  assert.deepEqual(settings.flush_volumes_matrix, ['0', '191', '577', '482', '388', '0', '696', '591', '260', '249', '0', '167', '252', '239', '308', '0']);
+  assert.deepEqual(r.plates.map(p => [...new Set(p.entries.flatMap(e => e.item.parts.map(q => q.extruder)))]),
+    [[1], [1], [2, 3], [1], [2], [4], [4]]);
   const model = strFromU8(z['Metadata/model_settings.config']);
   assert.equal((model.match(/<plate>/g) || []).length, 7);
 });
@@ -311,7 +332,7 @@ test('center keys hold the middle of the strip in and clear the module in both p
     assert(r.ok, JSON.stringify(r.problems));
     return { mod: man(r.parts.module), strip: man(r.parts['strip:n1-3-5-7-9-11'].body) };
   };
-  const keyed = await parts({}), plain = await parts({ KeyCount: 0 });
+  const keyed = await parts({ StripLock: 0 }), plain = await parts({ StripLock: 0, KeyCount: 0 });
   // The -Y pocket takes the same strip turned over: 180 degrees about X through y -3, z ZC.
   const turned = keyed.strip.transform([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, -6, 2 * F.ZC, 1]);
   assert(keyed.mod.intersect(keyed.strip).volume() < 1e-6, 'the keyed strip clears the +Y pocket');
@@ -338,7 +359,7 @@ test('the key snap bump slides down free and clicks over a short lip at the bott
   const w = await loadManifold();
   const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
   const parts = async KeyBump => {
-    const r = await build({ modules: { count: 1 }, fitTest: { enabled: false }, params: { KeyBump } }, { previewOnly: true });
+    const r = await build({ modules: { count: 1 }, fitTest: { enabled: false }, params: { StripLock: 0, KeyBump } }, { previewOnly: true });
     assert(r.ok, JSON.stringify(r.problems));
     return [man(r.parts.module), man(r.parts['strip:n1-3-5-7-9-11'].body)];
   };
@@ -367,7 +388,7 @@ test('the key snap bump slides down free and clicks over a short lip at the bott
 test('the fit test tries the key slide and click', async () => {
   const w = await loadManifold();
   const man = m => { const mesh = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }); mesh.merge(); return new w.Manifold(mesh); };
-  const r = await build({ modules: { count: 0, enabled: false }, strips: { enabled: false }, case: { enabled: false }, caps: { f: 0, m: 0 } }, {});
+  const r = await build({ params: { StripLock: 0 }, modules: { count: 0, enabled: false }, strips: { enabled: false }, case: { enabled: false }, caps: { f: 0, m: 0 } }, {});
   assert(r.ok, JSON.stringify(r.problems));
   const block = man(r.parts.fitBlock), strip = man(r.parts.fitStrips[1]);   // the default gap
   // The fit strips are built in the +x pocket on the +y face (x 15, y 4).
@@ -548,6 +569,26 @@ test('colors: parts follow their group until set, groups follow Modules and caps
   assert.equal(normalizeConfig({ strips: { style: 'engraved' } }).strips.style, 'engraved');
 });
 
+test('small case pairs use one filament on one plate and respect custom colors', async () => {
+  const { partColor } = await import('../app/engine/colors.mjs');
+  const start = normalizeConfig();
+  for (const lanes of [1, 2]) {
+    const config = { ...start, modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false },
+      caps: { f: 0, m: 0 }, case: { ...start.case, lanes } };
+    const r = await build(config);
+    assert(r.ok, JSON.stringify(r.problems));
+    const pair = r.plates.filter(p => p.title.includes('base and lid'));
+    assert.equal(pair.length, 1);
+    assert.equal(pair[0].multiColor, false);
+    assert.deepEqual(pair[0].entries.map(e => e.item.extruder), [lanes, lanes]);
+    const custom = normalizeConfig({ ...config, colors: { ...start.colors, case: '#123456', parts: { caseLid: '#ABCDEF' } } });
+    assert.equal(partColor(custom.colors, 'caseBase'), '#123456');
+    assert.equal(partColor(custom.colors, 'caseLid'), '#ABCDEF');
+    const restored = normalizeConfig({ ...r.config, case: { lanes: 3 } });
+    assert.equal(partColor(restored.colors, 'caseLid'), '#0A2989');
+  }
+});
+
 test('each different color is its own filament, with every per-filament setting grown to match', async () => {
   const colors = { body: '#5E43B7', strip: '#FFFFFF', numbers: '#000000', case: '#2266AA', parts: { clasp: '#DD3322', module: '#5E43B7' } };
   const r = await build({ colors });
@@ -604,20 +645,22 @@ test('strip style Blank prints both strips of every module with no numbers, plus
 
 test('the spare strip slots in the case base fit the thickest strip the settings make', async () => {
   const { buildView, normalizeConfig } = await import('../app/engine/build.mjs');
-  const { stripSlots, caseLayout, STORE } = await import('../app/engine/case.mjs');
+  const { caseLayout, STORE } = await import('../app/engine/case.mjs');
   const { buildParts } = await import('../app/engine/geometry.mjs');
   const { loadFont } = await import('../app/engine/text.mjs');
   const wasm = await loadManifold(), font = await loadFont();
-  // The strip as built: its depth (face to key bump tip) is what derive reports.
-  for (const p of [{}, { KeyCount: 0 }, { KeyCount: 2 }, { KeyCount: 3, KeyBump: 1.2, KeyDepth: 1.4 }]) {
+  // Check the thickness of the actual strip with and without a snap bump.
+  for (const p of [{}, { StripLock: 0 }, { StripLock: 0, KeyCount: 0 }, { StripLock: 0, KeyCount: 2 }, { StripLock: 0, KeyCount: 3, KeyBump: 1.2, KeyDepth: 1.4 }]) {
     const params = clampParams(p), d = derive(params);
     const s = (await buildParts(wasm, font, params, { strips: { b: null } }))['strip:b'].body;
     const b = bounds([s]);
     assert(Math.abs(b.hi[1] - b.lo[1] - d.StripMaxThick) < 0.02, JSON.stringify(p) + ': strip ' + (b.hi[1] - b.lo[1]) + ' vs ' + d.StripMaxThick);
   }
-  // Without a center key the strip is 2.4 mm (strip and bump) and the original 2.9 mm slots stay.
-  assert.deepEqual(stripSlots(derive(clampParams({ KeyCount: 0 })).StripMaxThick), { count: 4, width: 2.9, rib: 1.2, span: 16.4 });
-  // With the default key (1.4 + 1.0 + 0.9 = 3.3 mm) three 3.8 mm slots take the band.
+  // Auto fits four Spring strips across. Universal leaves room for standard Key snap strips too.
+  const auto = { count: 4, width: 2.9, rib: 1.2, span: 16.4 };
+  assert.deepEqual(stripSlots(derive(clampParams({ StripLock: 0, KeyCount: 0 })).StripMaxThick, 0), auto);
+  assert.deepEqual(stripSlots(derive(DEFAULTS).StripMaxThick, 0), auto);
+  assert.equal(stripSlots(4).width, 4.5);
   const plan = stripSlots(derive(clampParams({})).StripMaxThick);
   assert.equal(plan.count, 3);
   assert(Math.abs(plan.width - 3.8) < 1e-9 && plan.rib >= 1.2);
@@ -635,7 +678,7 @@ test('the spare strip slots in the case base fit the thickest strip the settings
     for (const w of holes) assert(Math.abs(w - 3.8) < 0.01, lanes + ': slot ' + w);
   }
   // The four narrow slots and old hardware match the 0.1.35 base to within 0.01% after re-meshing.
-  const r0 = await buildView({ params: { KeyCount: 0 }, case: { lanes: 3, locks: 3, hinges: 5 } }, 'case');
+  const r0 = await buildView({ params: { StripLock: 0, KeyCount: 0 }, case: { lanes: 3, rackSlots: 0, locks: 3, hinges: 5 } }, 'case');
   assert(Math.abs(meshVolume(r0.base) / 108749.146 - 1) < 0.0001);
   assert.equal(normalizeConfig({}).case.holdDown, true);
 });
@@ -643,8 +686,8 @@ test('the spare strip slots in the case base fit the thickest strip the settings
 test('case defaults match the printable pair and retain existing hardware settings', async () => {
   const { buildView } = await import('../app/engine/build.mjs');
   const k = normalizeConfig({}).case;
-  assert.deepEqual([k.lanes, k.hinges, k.locks, k.rackSlots], [3, 3, 2, 0]);
-  const saved = normalizeConfig({ case: { lanes: 5, hinges: 5, locks: 3 } }).case;
+  assert.deepEqual([k.lanes, k.hinges, k.locks, k.rackSlots], [3, 3, 2, UNIVERSAL_RACK]);
+  const saved = normalizeConfig({ case: { lanes: 5, hinges: 5, locks: 3, rackSlots: 0 } }).case;
   assert.deepEqual([saved.lanes, saved.hinges, saved.locks, saved.rackSlots], [5, 5, 3, 0]);
   assert.equal(normalizeConfig({ case: { rackSlots: 9 } }).case.rackSlots, 4);
   assert.equal(normalizeConfig({ case: { rackSlots: -1 } }).case.rackSlots, 0);
@@ -652,6 +695,10 @@ test('case defaults match the printable pair and retain existing hardware settin
   assert(Math.abs(meshVolume(hinge.base) / 4782.475 - 1) < 0.0001);
   assert(Math.abs(meshVolume(hinge.lid) / 3764.483 - 1) < 0.0001);
   const r = await buildView({}, 'case');
+  const fitted = await buildView({ case: { rackSlots: 3 } }, 'case');
+  assert(meshVolume(fitted.base) > meshVolume(r.base) + 100, 'three fitted slots must not reuse the universal base');
+  const restored = await buildView({ case: { rackSlots: UNIVERSAL_RACK } }, 'case');
+  assert.equal(meshVolume(restored.base), meshVolume(r.base));
   for (const [part, reference] of Object.entries({ base: 105057.351, lid: 103507.182, divider: 1466.914, clasp: 2317.834 })) {
     assert(Math.abs(meshVolume(r[part]) / reference - 1) < 0.0001, part + ' volume differs from the reference solid');
   }
@@ -659,6 +706,7 @@ test('case defaults match the printable pair and retain existing hardware settin
 
 test('the large four-slot case turns clockwise without entering the X1 corner or changing scale', async () => {
   const options = {
+    params: { StripLock: 0 },
     case: { lanes: 6, rackSlots: 4, locks: 2, hinges: 3 },
     modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false }, caps: { f: 0, m: 0 },
   };
@@ -705,7 +753,7 @@ test('changing the rack count resizes both halves and preserves the lane widths 
   // Same lane count, different rack and strip settings, then back again to exercise both mesh caches.
   for (const [lanes, rackSlots, keys, width] of [[3, 1, 1, 118.2], [3, 2, 1, 118.2], [3, 3, 1, 118.2],
     [3, 4, 1, 121.8], [3, 4, 0, 118.2], [3, 4, 1, 121.8], [1, 4, 1, 55.8], [6, 4, 1, 220.8]]) {
-    const params = clampParams({ KeyCount: keys });
+    const params = clampParams({ StripLock: 0, KeyCount: keys });
     const L = caseLayout(lanes, stripSlots(derive(params).StripMaxThick, rackSlots));
     assert.equal(L.width, width);
     const r = await buildView({ params, case: { lanes, rackSlots } }, 'case');
@@ -723,7 +771,7 @@ test('changing the rack count resizes both halves and preserves the lane widths 
     assert.equal(spans.filter(w => Math.abs(w - 31.8) < 0.01).length, lanes);
     for (const angle of [0, 20, 90, 180]) assert(base.intersect(place(lid, lidMatrix(bb, lb, angle))).volume() < 0.5);
   }
-  const options = { case: { lanes: 6, rackSlots: 4, hinges: 6, locks: 6 }, params: { StripThick: 1.8, KeyDepth: 1.4, KeyBump: 1.2 },
+  const options = { case: { lanes: 6, rackSlots: 4, hinges: 6, locks: 6 }, params: { StripLock: 0, StripThick: 1.8, KeyDepth: 1.4, KeyBump: 1.2 },
     modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false }, caps: { f: 0, m: 0 } };
   // This custom 243.3 mm footprint still reaches the corner after rotation.
   const blocked = await build(options);
@@ -851,7 +899,8 @@ test('the lid text: the original lettering by default, any text engraved, in 2 c
   const r = await build({ case: { lanes: 3, textStyle: 'twoColor', text: 'Spares' }, modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false }, caps: { f: 0, m: 0 } });
   assert(r.ok, JSON.stringify(r.problems));
   const lid = r.plates.find(p => p.title === 'Case 3-lane lid');
-  assert.deepEqual(lid.entries[0].item.parts.map(q => [q.name, q.extruder]), [['Lid', 1], ['Lid text', 3]]);
+  assert.deepEqual(lid.entries[0].item.parts.map(q => [q.name, q.extruder]), [['Lid', 2], ['Lid text', 3]]);
+  assert.deepEqual(lid.entries[0].item.parts.map(q => r.palette[q.extruder - 1]), ['#0A2989', '#FEC600']);
   assert.equal(lid.multiColor, true);
 });
 
@@ -875,7 +924,7 @@ test('strip locks: the dovetail key holds by its keys alone, the spring latch cl
   assert(hit(snapParts.mod, snapParts.strip, 1) > 0.01, 'the key snap does click (control)');
   // Spring latch: a bridge in the back of the center key channel, its ridge in a notch at the key's mid-height.
   // Seated free; lifted, the key back has to push the bridge back; once the key is above the ridge it is clear.
-  const hk = await parts({ StripLock: 2 });
+  const hk = await parts({});
   assert(hit(hk.mod, hk.strip, 0) < 0.005, 'latch: seated without touching');
   for (let z = 1; z <= 2.5; z += 0.5) assert(hit(hk.mod, hk.strip, z) > 0.1, 'latch: the ridge rides the key at lift ' + z);
   for (let z = 4; z <= 16; z += 0.5) assert(hit(hk.mod, hk.strip, z) < 0.005, 'latch: free at lift ' + z);
@@ -917,6 +966,5 @@ test('strip locks: the dovetail key holds by its keys alone, the spring latch cl
   assert.equal(derive(clampParams({ StripLock: 2 })).StripMaxThick, 1.4 + 1.0, 'latch: the key, no bump');
   // The dovetail clip (lock 3, 0.1.28 to 0.1.29) is gone: saved settings with it get the spring latch.
   assert.equal(clampParams({ StripLock: 3 }).StripLock, 2);
-  // Old settings have no StripLock and keep the key snap.
-  assert.equal(clampParams({}).StripLock, 0);
+  assert.equal(clampParams({}).StripLock, 2);
 });

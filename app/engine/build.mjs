@@ -1,6 +1,6 @@
 // Turns the user's choices into parts, plates and a Bambu Studio project.
 
-import { clampParams, problems, derive } from './params.mjs';
+import { DEFAULTS, clampParams, problems, derive } from './params.mjs';
 import { buildParts, loadManifold, ORIENT, F } from './geometry.mjs';
 import { loadFont } from './text.mjs';
 import { normalize, PlateFitError, layoutPlates, checkPlates, PRINTERS } from './layout.mjs';
@@ -8,18 +8,18 @@ import { stlFiles } from './stl.mjs';
 import { writeProject, loadBaseSettings } from './bambu.mjs';
 import { readAsset, parseStl, transformMesh, meshVolume } from './mesh.mjs';
 import { ACCESSORIES, normalizeAccessories } from './accessories.mjs';
-import { caseLayout, caseShell, stripSlots, caseFeatures, caseBaseSlots, caseLidHoldDown, dividerHoldDown, lidText, HINGES, LOCKS, TEXT_SIZE, TEXT_STYLES, STORE } from './case.mjs';
-import { normalizeColors, partColor, MAX_COLORS } from './colors.mjs';
+import { caseLayout, caseShell, stripSlots, caseFeatures, caseBaseSlots, caseLidHoldDown, dividerHoldDown, lidText, HINGES, LOCKS, TEXT_SIZE, TEXT_STYLES, STORE, UNIVERSAL_RACK } from './case.mjs';
+import { DEFAULT_COLORS, normalizeColors, partColor, MAX_COLORS } from './colors.mjs';
 
 export const DEFAULT_CONFIG = Object.freeze({
-  params: {},
+  params: DEFAULTS,
   modules: { enabled: true, count: 4, orientation: 'portDown' },
   strips: { enabled: true, start: 1, numbering: 'oddEven', prefix: '', style: 'twoColor', blanks: 0, turn: 0, turnBottom: 0, flip: false },
   caps: { f: 1, m: 1 },
   fitTest: { enabled: true, gaps: null },
-  case: { enabled: true, lanes: 3, rackSlots: 0, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false, holdDown: true, text: STORE.defaultText, textStyle: 'engraved', textSize: TEXT_SIZE.default },
+  case: { enabled: true, lanes: 3, rackSlots: UNIVERSAL_RACK, hinges: HINGES.default, locks: LOCKS.default, dividers: 0, hingeTest: false, holdDown: true, text: STORE.defaultText, textStyle: 'engraved', textSize: TEXT_SIZE.default },
   accessories: {},
-  colors: { body: '#5E43B7', strip: '#FFFFFF', numbers: '#000000' },
+  colors: DEFAULT_COLORS,
   printer: 'bambu256',
 });
 
@@ -41,6 +41,7 @@ export function normalizeConfig(c = {}) {
   const turnOf = (v, def) => TURNS.includes(Number(v)) ? Number(v) : def;
   const m = { ...d.modules, ...(c.modules || {}) }, s = { ...d.strips, ...(c.strips || {}) }, k = { ...d.case, ...(c.case || {}) };
   const ft = { ...d.fitTest, ...(c.fitTest || {}) };
+  const lanes = [1, 2, 3, 4, 5, 6].includes(Number(k.lanes)) ? Number(k.lanes) : d.case.lanes;
   return {
     params: clampParams(c.params || {}),
     // Each part group has its own Print tick box; the count or size is kept while it is off.
@@ -57,14 +58,24 @@ export function normalizeConfig(c = {}) {
     caps: { f: int(c.caps?.f ?? d.caps.f, 0, 12, 1), m: int(c.caps?.m ?? d.caps.m, 0, 12, 1) },
     fitTest: { enabled: ft.enabled !== false, gaps: Array.isArray(ft.gaps) && ft.gaps.length ? ft.gaps.slice(0, 4).map(Number).filter(g => g >= 0.02 && g <= 0.6) : null },
     case: { enabled: typeof c.case?.enabled === 'boolean' ? c.case.enabled : Number(k.lanes) !== 0,
-      lanes: [1, 2, 3, 4, 5, 6].includes(Number(k.lanes)) ? Number(k.lanes) : d.case.lanes,
-      rackSlots: int(k.rackSlots, 0, STORE.slots, 0), hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest,
+      lanes,
+      rackSlots: k.rackSlots === UNIVERSAL_RACK ? UNIVERSAL_RACK : int(k.rackSlots, 0, STORE.slots, d.case.rackSlots),
+      hinges: int(k.hinges, HINGES.min, HINGES.max, HINGES.default), locks: int(k.locks, LOCKS.min, LOCKS.max, LOCKS.default), dividers: int(k.dividers, 0, 12, 0), hingeTest: !!k.hingeTest,
       holdDown: k.holdDown !== false, text: lidTextOf(k.text), textStyle: TEXT_STYLES.includes(k.textStyle) ? k.textStyle : 'engraved',
       textSize: Number.isFinite(Number(k.textSize)) ? Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, Math.round(Number(k.textSize) * 2) / 2)) : TEXT_SIZE.default },
     accessories: normalizeAccessories(c.accessories),
-    colors: normalizeColors(c.colors || c.colours || d.colors), // settings before 0.1.21 saved them as colours
+    colors: normalizeColors(c.colors || c.colours || d.colors, lanes), // settings before 0.1.21 saved them as colours
     printer: PRINTERS[c.printer] ? c.printer : d.printer,
   };
+}
+
+// Settings written before the lock picker used Key snap. Only migrate persisted
+// settings here so fresh builds, including the CLI, inherit the current defaults.
+export function normalizeSavedConfig(c) {
+  if (c?.params && c.params.StripLock == null) {
+    return normalizeConfig({ ...c, params: { ...c.params, StripLock: 0 } });
+  }
+  return normalizeConfig(c);
 }
 
 // What is printed: a group whose Print box is off prints nothing.
@@ -129,7 +140,8 @@ function cached(key, make) {
 function caseParts(wasm, font, lanes, k, params) {
   const d = derive(params), thick = Math.round(d.StripMaxThick * 1000) / 1000, height = Math.round(d.StripHeight * 1000) / 1000;
   const layout = caseLayout(lanes, stripSlots(thick, k.rackSlots));
-  const key = [lanes, layout.plan.count, thick, k.hinges, k.locks].join(':');
+  // Three fitted and three universal slots can have different widths for the same strip.
+  const key = [lanes, layout.plan.count, layout.plan.width, k.hinges, k.locks].join(':');
   const shell = async kind => caseFeatures(wasm, caseShell(await casePart('shell-' + kind), layout), kind, k);
   const base = cached('base:' + key, async () => caseBaseSlots(wasm, await shell('base'), layout));
   const lidKey = 'lid:' + key + ':' + (k.holdDown ? height : 'off') + ':' + k.textStyle + ':' + k.textSize + ':' + k.text;

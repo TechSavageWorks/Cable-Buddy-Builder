@@ -42,7 +42,7 @@ export const PARAMS = [
   { key: 'KeyBump', group: 'key', label: 'Key snap height', def: 0.90, min: 0.00, max: 1.20, step: 0.05,
     help: 'How far the snap bump stands out from the back of the middle key. The channel is cut away behind the bump, so it slides down free and only clicks over a short lip at the bottom. The key lets the strip move out about 0.3 mm and the bump slope takes about 0.2 mm, so below 0.5 it never catches. 0.90 catches by about 0.4 mm, a firm click; taller holds harder but takes a harder push over the lip. 0 leaves the bump off.' },
 
-  { key: 'StripLock', group: 'lock', label: 'Lock', unit: '', def: 0, min: 0, max: 2, step: 1, choices: ['Key snap', 'Dovetail key', 'Spring latch'],
+  { key: 'StripLock', group: 'lock', label: 'Lock', unit: '', def: 2, min: 0, max: 2, step: 1, choices: ['Key snap', 'Dovetail key', 'Spring latch'],
     help: 'Key snap: a bump on the middle key (or on the strip back without keys) clicks over a lip near the bottom of the pocket. Dovetail key: the dovetail keys alone hold the strip in, with no snap bump and nothing at the pocket floor; the strip slides down free and stays by the fit of its keys. Needs at least one key. Spring latch: the center dovetail key holds the strip in, and a level spring beam across the back of its channel, held at both ends, carries a ridge that clicks into a notch in the key at mid-height. The beam lies in the print layers, so it bends without splitting them. Needs a center key (Keys per strip 1 or 3). Lift the strip by its top or push it up from the slot underneath. Every lock works with the strip either way up and in either pocket.' },
   { key: 'LatchCatch', group: 'lock', label: 'Latch catch', def: 0.12, min: 0.08, max: 0.30, step: 0.01, lock: 2,
     help: 'How far the ridge on the spring beam reaches into the notch in the center key. More holds harder, but the beam must bend further, so go up in small steps. 0.12 to 0.20 suits PLA and PETG.' },
@@ -86,6 +86,7 @@ export const PARAMS = [
 ];
 
 export const DEFAULTS = Object.freeze(Object.fromEntries(PARAMS.map(p => [p.key, p.def])));
+export const stripLock = p => Math.round(p.StripLock ?? DEFAULTS.StripLock);
 
 export function clampParams(input = {}) {
   const out = {};
@@ -110,7 +111,7 @@ export function derive(p) {
   // The strip at its thickest, for the case's spare strip slots: the center key with its snap bump on it, other
   // keys, or the snap bump on the strip back (only without a center key).
   const keys = Math.round(p.KeyCount), center = keys === 1 || keys === 3;
-  const lock = Math.round(p.StripLock ?? 0), snap = lock === 0;
+  const snap = stripLock(p) === 0;
   const keyOut = keys > 0 ? p.KeyDepth + (center && snap ? Math.max(0, p.KeyBump) : 0) : 0;
   const bumpOut = snap && !center && d.BumpHeight > 0 ? d.BumpHeight : 0;
   d.StripMaxThick = p.StripThick + Math.max(keyOut, bumpOut);
@@ -120,14 +121,16 @@ export function derive(p) {
 // Problems that would make a part that cannot work. Each is { key, message }.
 export function problems(p) {
   const d = derive(p), out = [];
-  if (d.BumpHeight <= 0.05) out.push({ key: 'BumpClear', message: 'The snap bump would have no height. Make the bump clearance smaller or the groove deeper.' });
-  if (p.BumpLength > p.DetentLength - 0.5) out.push({ key: 'BumpLength', message: 'The snap bump must be at least 0.5 mm shorter than the groove.' });
+  if (stripLock(p) === 0) {
+    if (d.BumpHeight <= 0.05) out.push({ key: 'BumpClear', message: 'The snap bump would have no height. Make the bump clearance smaller or the groove deeper.' });
+    if (p.BumpLength > p.DetentLength - 0.5) out.push({ key: 'BumpLength', message: 'The snap bump must be at least 0.5 mm shorter than the groove.' });
+  }
   if (p.StripLeadIn > p.StripThick / 2) out.push({ key: 'StripLeadIn', message: 'The lead-in chamfer can be at most half the strip thickness.' });
   if (p.StripEngrave > p.StripThick - 0.5) out.push({ key: 'StripEngrave', message: 'Leave at least 0.5 mm of strip behind the numbers.' });
   if (p.LoopWidth / 2 - p.LoopHole / 2 < 2) out.push({ key: 'LoopHole', message: 'Leave at least 2 mm of tab beside the hole: make the hole smaller or the tab wider.' });
   if (p.LoopReach - p.LoopHole / 2 < 2.5) out.push({ key: 'LoopReach', message: 'Leave at least 2.5 mm between the hole and the end cap: move the hole out or make it smaller.' });
-  if (Math.round(p.StripLock ?? 0) === 1 && !(Math.round(p.KeyCount) > 0)) out.push({ key: 'StripLock', message: 'The dovetail key lock needs keys: set Keys per strip to 1, 2 or 3.' });
-  if (Math.round(p.StripLock ?? 0) === 2 && ![1, 3].includes(Math.round(p.KeyCount))) out.push({ key: 'StripLock', message: 'The spring latch sits in the center key channel: set Keys per strip to 1 or 3.' });
+  if (stripLock(p) === 1 && !(Math.round(p.KeyCount) > 0)) out.push({ key: 'StripLock', message: 'The dovetail key lock needs keys: set Keys per strip to 1, 2 or 3.' });
+  if (stripLock(p) === 2 && ![1, 3].includes(Math.round(p.KeyCount))) out.push({ key: 'StripLock', message: 'The spring latch sits in the center key channel: set Keys per strip to 1 or 3.' });
   if (p.PocketLipFlat >= d.PocketDepth) out.push({ key: 'PocketLipFlat', message: 'The flat floor strip must be narrower than the pocket depth.' });
   return out;
 }

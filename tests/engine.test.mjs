@@ -209,7 +209,7 @@ test('loop cap M closes the strap opening below its outer wall', async () => {
     assert.equal(cap.decompose().length, 1, 'the tab stays joined to the cap');
     vols.push(cap.volume());
   }
-  assert(Math.abs(vols[0] - vols[1]) < 0.001, 'the print and preview use the same cap without a breakaway');
+  assert(Math.abs(vols[0] - vols[1] - 15.82) < 0.1, 'only the print includes the thin tongue support');
 });
 
 test('modules and the case have Print tick boxes that keep their count and size', async () => {
@@ -494,13 +494,34 @@ test('adapter M has matching tongue reliefs with no breakaway blades', async () 
   }
 });
 
-test('both adapters and loop cap M print from one footprint without detached starts', async () => {
+test('both loops lie flat with their tabs on the bed and only M has a breakaway', async () => {
+  const w = await loadManifold();
+  const result = await build({ modules: { enabled: false }, strips: { enabled: false },
+    fitTest: { enabled: false }, case: { enabled: false }, caps: { m: 1, f: 1 } });
+  assert(result.ok);
+  const items = result.plates.flatMap(p => p.entries.map(e => e.item));
+  assert.deepEqual(items.map(v => v.name).sort(), ['Loop End Cap F', 'Loop End Cap M']);
+  for (const item of items) {
+    const m = item.parts[0].mesh, box = bounds([m]);
+    assert(Math.abs(box.lo[2]) < 0.0001 && Math.abs(box.hi[2] - 17) < 0.001, item.name);
+    const src = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) });
+    src.merge();
+    const part = new w.Manifold(src), first = part.slice(0.1), top = part.slice(16.9);
+    assert(first.area() > 490 && top.area() < 200, item.name + ' has the wide face down');
+    if (item.name === 'Loop End Cap M') assert(Math.abs(meshVolume(m) - 3732.38) < 0.5);
+    top.delete();
+    first.delete();
+    part.delete();
+  }
+});
+
+test('both adapters print from one footprint without detached starts', async () => {
   const w = await loadManifold();
   const opts = { modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false },
-    case: { enabled: false }, caps: { m: 1, f: 0 }, accessories: { adapterM: 1, extension: 1 } };
+    case: { enabled: false }, caps: { m: 0, f: 0 }, accessories: { adapterM: 1, extension: 1 } };
   const result = await build(opts);
   assert(result.ok);
-  const expected = new Map([['Adapter M', [4292.77, 17, 164]], ['Extension adapter', [4124.73, 17, 177]], ['Loop End Cap M', [3716.57, 29.593, 26]]]);
+  const expected = new Map([['Adapter M', [4292.77, 17, 164]], ['Extension adapter', [4124.73, 17, 177]]]);
   const items = result.plates.flatMap(p => p.entries.map(e => e.item));
   assert.equal(items.length, expected.size);
   for (const item of items) {

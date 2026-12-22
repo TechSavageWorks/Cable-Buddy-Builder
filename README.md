@@ -171,7 +171,7 @@ Version 0.1 is a beta: every part comes from the tested Cable Buddy designs, but
 <details>
 <summary><b>Which way should the modules print?</b></summary>
 
-**Port side down** is the default. The modules, loop caps and all 14 attachments print without breakaways. Keep the M loop cap tilted up 30° and check that its narrow first layer sticks. Adapter M and the extension adapter print port side down. Leave slicer supports off. If you choose **Port side up** for the modules, snap off the thin support under each tongue after printing.
+**Port side down** is the default for modules. Adapter M and the extension adapter also print port side down without breakaways. **Keep both loop caps flat** with the hanging tabs against the bed. Only the M loop cap and optional **Port side up** modules have a thin support under the tongue. Snap it off before assembly. Leave slicer supports off.
 </details>
 
 <details>

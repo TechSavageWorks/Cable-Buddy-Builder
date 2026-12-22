@@ -41,7 +41,7 @@ async function compare(label, mine, rel, { alignBoxes = true } = {}) {
 const results = [];
 
 // Every part comes from a print build: the meshes that go into the 3MF, which is what the v2 files are.
-// The preview build makes only the first module's two strips and no fit test.
+// The preview hides the M loop cap's breakaway. Check the actual print geometry here.
 const built = async (label, cfg) => {
   const t0 = Date.now(), r = await build(cfg);
   console.log(label, Date.now() - t0, 'ms');
@@ -63,7 +63,7 @@ await compare('module, design frame', part(p, 'module'), 'source/meshes/RJ45 Mod
 await compare('module, port side down', transformMesh(part(p, 'module'), ORIENT.portDown), 'Module/RJ45 Module Blank.stl');
 await compare('module, port side up with support', transformMesh(part(pUp, 'moduleSupported'), ORIENT.backDown), 'Module/RJ45 Module Blank - port side up.stl');
 await compare('loop end cap F', part(p, 'capF'), 'End Caps/Loop End Cap F.stl');
-await compare('loop end cap M (30 degree rise)', transformMesh(part(p, 'capM'), ORIENT.loopM), 'End Caps/Loop End Cap M.stl');
+await compare('loop end cap M (with support)', part(p, 'capM'), 'End Caps/Loop End Cap M.stl');
 for (const [file, name] of [['adapter-m', 'Adapter M'], ['extension-adapter', 'Extension adapter']]) {
   const data = parseStl(new Uint8Array(await readFile(new URL('../parts/accessories/' + file + '.stl', import.meta.url))));
   await compare(name, { positions: data.vertProperties, indices: data.triVerts }, 'Attachments/' + name + '.stl', { alignBoxes: false });

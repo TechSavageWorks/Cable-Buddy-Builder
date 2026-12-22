@@ -70,7 +70,7 @@ export const PARAMS = [
     help: 'From the end cap\'s outer face to the middle of the hole.' },
 
   { key: 'TongueSupportWall', group: 'print', label: 'Snap-off support thickness', def: 0.50, min: 0.30, max: 1.00, step: 0.05,
-    help: 'Blade thickness under the connector tongue when you choose to print modules port side up.' },
+    help: 'Blade thickness of the breakaway support under the connector tongue (modules printed port side up, and loop end cap M).' },
 
   { key: 'PocketLength', group: 'advanced', label: 'Pocket length', def: 104.64, min: 90.0, max: 106.0, step: 0.01,
     help: 'Length of the pocket along its back wall. The strips follow.' },

@@ -175,7 +175,7 @@ export async function build(input, { previewOnly = false, stlOnly = false, onPro
   const parts = await buildParts(wasm, font, cfg.params, {
     module: previewOnly || (moduleCount(cfg) > 0 && cfg.modules.orientation === 'portDown'),
     moduleSupported: moduleCount(cfg) > 0 && !previewOnly && cfg.modules.orientation === 'portUp',
-    strips, stripFlip: cfg.strips.flip, capF: cfg.caps.f > 0 || previewOnly, capM: cfg.caps.m > 0 || previewOnly, fitTest: previewOnly ? null : gaps,
+    strips, stripFlip: cfg.strips.flip, capF: cfg.caps.f > 0 || previewOnly, capM: cfg.caps.m > 0 || previewOnly, fitTest: previewOnly ? null : gaps, bare: previewOnly,
   });
 
   const result = { ok: true, config: cfg, parts, plan, gaps };
@@ -212,7 +212,7 @@ export async function build(input, { previewOnly = false, stlOnly = false, onPro
   {
     const items = extras;
     for (let i = 0; i < cfg.caps.f; i++) items.push({ name: 'Loop End Cap F' + (cfg.caps.f > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', colorKey: 'capF', mesh: orient(parts.capF, ORIENT.backDown) }] });
-    for (let i = 0; i < cfg.caps.m; i++) items.push({ name: 'Loop End Cap M' + (cfg.caps.m > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', colorKey: 'capM', mesh: orient(parts.capM, ORIENT.loopM) }] });
+    for (let i = 0; i < cfg.caps.m; i++) items.push({ name: 'Loop End Cap M' + (cfg.caps.m > 1 ? ' ' + (i + 1) : ''), extruder: C.body, settings: {}, parts: [{ name: 'Cap', colorKey: 'capM', mesh: orient(parts.capM, ORIENT.backDown) }] });
   }
   const k = cfg.case;
   const lanes = caseLanes(cfg);

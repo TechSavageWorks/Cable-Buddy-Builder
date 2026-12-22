@@ -209,7 +209,7 @@ test('loop cap M closes the strap opening below its outer wall', async () => {
     assert.equal(cap.decompose().length, 1, 'the tab stays joined to the cap');
     vols.push(cap.volume());
   }
-  assert(vols[0] > vols[1] + 5, 'the printed cap has its snap-off support, the view shows the cap without it');
+  assert(Math.abs(vols[0] - vols[1]) < 0.001, 'the print and preview use the same cap without a breakaway');
 });
 
 test('modules and the case have Print tick boxes that keep their count and size', async () => {
@@ -475,7 +475,7 @@ test('the strips view shows every strip the settings would print, numbered or bl
   assert.equal((await buildView({}, 'nope')).ok, false);
 });
 
-test('adapter M has the tongue cut and the snap-off support under both of its tongues', async () => {
+test('adapter M has matching tongue reliefs with no breakaway blades', async () => {
   const w = await loadManifold();
   const m = parseStl(await readAsset('../../parts/accessories/adapter-m.stl'));
   const mesh = new w.Mesh({ numProp: 3, vertProperties: m.vertProperties, triVerts: m.triVerts }); mesh.merge();
@@ -484,11 +484,52 @@ test('adapter M has the tongue cut and the snap-off support under both of its to
   const left = a.trimByPlane([-1, 0, 0], 0), right = a.trimByPlane([1, 0, 0], 0).mirror([1, 0, 0]);
   const diff = left.subtract(right).volume() + right.subtract(left).volume();
   assert(diff < 0.5, 'the two ends differ by ' + diff + ' mm3');
-  // The +x end has the 45 degree cut under its tongue and the snap-off support, so the mirror gives the -x end both.
-  // The support wall stands on the bed under each tongue.
+  // The old crossbars under both tongues and the middle of the strap relief must stay clear.
   for (const s of [1, -1]) {
-    const wall = a.intersect(w.Manifold.cube([1.5, 20, 1]).translate([s > 0 ? 4.4 : -5.9, -10, 0])).volume();
-    assert(wall > 1, 'support on the bed under the ' + (s > 0 ? '+x' : '-x') + ' tongue: ' + wall);
+    const x = s > 0 ? 4.4 : -5.9;
+    const wall = a.intersect(w.Manifold.cube([1.5, 20, 1]).translate([x, -10, 16])).volume();
+    assert(wall < 1e-5, 'clear space at the old crossbar');
+    const slot = a.intersect(w.Manifold.cube([0.8, 13, 1.2]).translate([s > 0 ? 5 : -5.8, -6.5, 11.4]));
+    assert(slot.volume() < 1e-5, 'strap relief at the tongue tip');
+  }
+});
+
+test('both adapters and loop cap M print from one footprint without detached starts', async () => {
+  const w = await loadManifold();
+  const opts = { modules: { enabled: false }, strips: { enabled: false }, fitTest: { enabled: false },
+    case: { enabled: false }, caps: { m: 1, f: 0 }, accessories: { adapterM: 1, extension: 1 } };
+  const result = await build(opts);
+  assert(result.ok);
+  const expected = new Map([['Adapter M', [4292.77, 17, 164]], ['Extension adapter', [4124.73, 17, 177]], ['Loop End Cap M', [3716.57, 29.593, 26]]]);
+  const items = result.plates.flatMap(p => p.entries.map(e => e.item));
+  assert.equal(items.length, expected.size);
+  for (const item of items) {
+    const [volume, height, footprint] = expected.get(item.name);
+    expected.delete(item.name);
+    const m = item.parts[0].mesh, box = bounds([m]);
+    assert(Math.abs(meshVolume(m) - volume) < 0.5, item.name + ' has no added print material');
+    assert(Math.abs(box.lo[2]) < 0.0001 && Math.abs(box.hi[2] - height) < 0.001, item.name);
+    const src = new w.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) });
+    src.merge();
+    const part = new w.Manifold(src);
+    let previous = part.slice(0.1);
+    assert(previous.area() > footprint, item.name + ' first layer');
+    const start = previous.decompose();
+    assert.equal(start.length, 1, item.name);
+    start.forEach(q => q.delete());
+    for (let layer = 1; layer * 0.2 + 0.1 < height; layer++) {
+      const slice = part.slice(layer * 0.2 + 0.1);
+      for (const region of slice.decompose()) {
+        const contact = region.intersect(previous);
+        assert(contact.area() > 0 || region.area() < 1e-6, item.name + ' floating island at layer ' + (layer + 1));
+        contact.delete();
+        region.delete();
+      }
+      previous.delete();
+      previous = slice;
+    }
+    previous.delete();
+    part.delete();
   }
 });
 

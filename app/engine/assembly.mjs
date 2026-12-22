@@ -31,7 +31,7 @@ export const TONGUE_PARTS = [
   { key: 'sfpShortF', name: 'SFP short F', file: 'sfp-short-f', pose: pose(PORT_DOWN, [281.42, -3, 3]) },
   { key: 'hangerF', name: 'Hanger F', file: 'hanger-f', pose: pose(PORT_DOWN, [281.42, -3, 3]) },
   { key: 'adapterF', name: 'Adapter F and a module', file: 'adapter-f', pose: pose(KEEP, [275.34, -3, -14]), link: LINK_F },
-  { key: 'extension', name: 'Extension adapter and a module', file: 'extension-adapter', pose: pose(KEEP, [275.29, -3, -14]), link: LINK_EXTENSION },
+  { key: 'extension', name: 'Extension adapter and a module', file: 'extension-adapter', pose: pose(PORT_DOWN, [275.29, -3, 3]), link: LINK_EXTENSION },
   { key: 'none', name: 'Nothing' },
 ];
 export const SLOT_PARTS = [
@@ -40,7 +40,7 @@ export const SLOT_PARTS = [
   { key: 'longCapM', name: 'Long end cap M', file: 'large-end-cap-m', pose: pose(PORT_DOWN, [147.51, -3, 3]) },
   { key: 'sfpShortM', name: 'SFP short M', file: 'sfp-short-m', pose: pose(PORT_DOWN, [147.51, -3, 3]) },
   { key: 'hangerM', name: 'Hanger M', file: 'hanger-m', pose: pose(PORT_DOWN, [147.51, -3, 3]) },
-  { key: 'adapterM', name: 'Adapter M and a module', file: 'adapter-m', pose: pose(TURN_Z, [153.64, -3, -14]), link: LINK_M },
+  { key: 'adapterM', name: 'Adapter M and a module', file: 'adapter-m', pose: pose([-1, 1, -1], [153.64, -3, 3]), link: LINK_M },
   { key: 'none', name: 'Nothing' },
 ];
 

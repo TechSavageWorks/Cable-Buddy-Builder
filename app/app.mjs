@@ -143,7 +143,7 @@ function bindControls() {
 // listed with the other end caps. Their steppers use data-step, so plainInputs drives them.
 const LOOP_CAPS = [
   { id: 'capF', name: 'Loop end cap F', help: 'Fits the tongue end of a module chain and adds a tab with a 16 mm hole for hanging it on a hook, nail or carabiner.' },
-  { id: 'capM', name: 'Loop end cap M', help: 'Fits the slot end of a module chain, with the same hanging tab and a slot beside it for the Velcro strap. It prints with a thin snap-off support under its tongue.' },
+  { id: 'capM', name: 'Loop end cap M', help: 'Fits the slot end of a module chain. Leave the loop tilted up 30° and check that the narrow first layer sticks. No supports needed.' },
 ];
 function stepperRow(id, name, help) {
   const row = document.createElement('div'); row.className = 'row';

@@ -1,7 +1,5 @@
-// The Cable Buddy attachments that fit any module joint, as published in the all-parts print profile
-// (MakerWorld Profile/source/generated.3mf, plates 16 to 23). Each STL in parts/accessories is already in its
-// print position, centered, on the bed. Parts with a tongue have the same 45 degree cut under the tongue as the
-// v2 module, and the two that print port side up carry the same snap-off support.
+// The 14 plate 10 attachments are centered on the bed in their print orientations.
+// All print without supports. The M and extension adapters keep their 45-degree tongue reliefs.
 
 export const ACCESSORY_GROUPS = [
   { id: 'caps', title: 'End caps', help: 'Caps for the ends of a module chain. Loop end caps add a tab with a hole for hanging the chain. The plain and long caps can carry a label embossed in Bambu Studio, and make quick fit test prints.' },
@@ -16,8 +14,8 @@ export const ACCESSORIES = [
   { key: 'longCapF', group: 'caps', name: 'Long end cap F', file: 'large-end-cap-f', help: 'A 24 mm end cap for the tongue end: more to grip, or room for a label on top.' },
   { key: 'longCapM', group: 'caps', name: 'Long end cap M', file: 'large-end-cap-m', help: 'A 24 mm end cap for the slot end.' },
   { key: 'adapterF', group: 'adapters', name: 'Adapter F', file: 'adapter-f', help: 'Link adapter, F version. Prints with no supports.' },
-  { key: 'adapterM', group: 'adapters', name: 'Adapter M', file: 'adapter-m', help: 'Link adapter, M version. Prints port side up with a snap-off support under the tongue.' },
-  { key: 'extension', group: 'adapters', name: 'Extension adapter', file: 'extension-adapter', help: 'Spaces two modules further apart. Prints port side up with a snap-off support under the tongue.' },
+  { key: 'adapterM', group: 'adapters', name: 'Adapter M', file: 'adapter-m', help: 'Link adapter with two tongues. Print port side down without supports.' },
+  { key: 'extension', group: 'adapters', name: 'Extension adapter', file: 'extension-adapter', help: 'Spaces two modules further apart. Print port side down without supports.' },
   { key: 'lc', group: 'fiber', name: 'LC fiber adapter', file: 'lc-adapter', help: 'Holds LC fiber connectors.' },
   { key: 'sfpShortF', group: 'fiber', name: 'SFP short F', file: 'sfp-short-f', help: 'A short SFP holder for the tongue end.' },
   { key: 'sfpShortM', group: 'fiber', name: 'SFP short M', file: 'sfp-short-m', help: 'A short SFP holder for the slot end.' },

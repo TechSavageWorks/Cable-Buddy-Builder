@@ -83,12 +83,12 @@ function tools(S) {
 
 function tongueCut(T) { return T.prismXZ(TONGUE.quad, TONGUE.y1, TONGUE.y1 - TONGUE.y0); }
 
-function tongueSupport(T, wall, dx = 0) {
+function tongueSupport(T, wall) {
   const s = SUPPORT, h = s.top - F.BACK_Z, len = s.x1 - s.x0;
   return T.union([
-    T.box(s.x0 + dx, F.Y0 + s.inner, F.BACK_Z, len, wall, h),
-    T.box(s.x0 + dx, F.Y0 - s.inner - wall, F.BACK_Z, len, wall, h),
-    T.box(s.x1 - wall + dx, F.Y0 - s.inner - wall, F.BACK_Z, wall, 2 * (s.inner + wall), s.bar),
+    T.box(s.x0, F.Y0 + s.inner, F.BACK_Z, len, wall, h),
+    T.box(s.x0, F.Y0 - s.inner - wall, F.BACK_Z, len, wall, h),
+    T.box(s.x1 - wall, F.Y0 - s.inner - wall, F.BACK_Z, wall, 2 * (s.inner + wall), s.bar),
   ]);
 }
 
@@ -369,7 +369,11 @@ async function fitStrip(T, d, gap, font) {
 const ONE_FIT = 7.2099 / 7.2;
 
 // ---------------------------------------------------------------- print orientations (rows of a proper rotation)
+const cos30 = Math.sqrt(3) / 2;
 export const ORIENT = Object.freeze({
+  // Rotate +150 degrees around Y. The loop rises 30 degrees from the bed.
+  // This starts the tongue edges earlier than resting on the wide 45-degree bevel.
+  loopM: [[-cos30, 0, 0.5], [0, 1, 0], [-0.5, 0, -cos30]],
   portDown: [[1, 0, 0], [0, -1, 0], [0, 0, -1]],   // 180 deg about X: the port face goes on the bed
   backDown: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
   faceDown: [[1, 0, 0], [0, 0, 1], [0, -1, 0]],    // strips: the numbered face on the bed (strip_pack.py to_print)
@@ -408,8 +412,7 @@ export async function buildParts(wasm, font, params, request) {
       const cut = T.k(T.k(raw.subtract(tongueCut(T))).translate([-F.MODULE_PITCH, 0, 0]));
       const t = loopTab(T, d, F.CAP_M_FACE - F.MODULE_PITCH, -1);
       const cap = T.k(T.k(cut.add(t.add)).subtract(t.hole));
-      // The 3D view shows the cap as used, with its snap-off support removed.
-      out.capM = plain(request.bare ? cap : T.k(cap.add(tongueSupport(T, d.TongueSupportWall, -F.MODULE_PITCH))));
+      out.capM = plain(cap);
     }
     if (request.fitTest) {
       out.fitBlock = plain(fitBlock(T, d));

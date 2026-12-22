@@ -648,6 +648,9 @@ test('case defaults match the printable pair and retain existing hardware settin
   assert.deepEqual([saved.lanes, saved.hinges, saved.locks, saved.rackSlots], [5, 5, 3, 0]);
   assert.equal(normalizeConfig({ case: { rackSlots: 9 } }).case.rackSlots, 4);
   assert.equal(normalizeConfig({ case: { rackSlots: -1 } }).case.rackSlots, 0);
+  const hinge = await buildView({}, 'hingeTest');
+  assert(Math.abs(meshVolume(hinge.base) / 4782.475 - 1) < 0.0001);
+  assert(Math.abs(meshVolume(hinge.lid) / 3764.483 - 1) < 0.0001);
   const r = await buildView({}, 'case');
   for (const [part, reference] of Object.entries({ base: 105057.351, lid: 103507.182, divider: 1466.914, clasp: 2317.834 })) {
     assert(Math.abs(meshVolume(r[part]) / reference - 1) < 0.0001, part + ' volume differs from the reference solid');

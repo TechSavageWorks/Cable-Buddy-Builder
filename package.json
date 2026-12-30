@@ -9,7 +9,7 @@
   "main": "app/main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/engine.test.mjs tests/v3.test.mjs tests/desktop.test.cjs tests/update.test.cjs",
+    "test": "node --test tests/engine.test.mjs tests/v3.test.mjs tests/desktop.test.cjs tests/update.test.cjs tests/reuse-signed.test.cjs",
     "check": "node scripts/check-layout.cjs && node scripts/negative-control.cjs && npm test",
     "build:windows": "electron-builder --win portable --x64 --publish never",
     "build:3mf": "node scripts/build-3mf.mjs"

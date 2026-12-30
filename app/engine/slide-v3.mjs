@@ -1,19 +1,23 @@
-// The v3 number slide: a dovetail slide with two keys and a spring finger whose hook clicks into a notch in the
+// The v3 number slide: a dovetail slide with two keys and a pull tab whose hook clicks into a notch in the
 // module. The same shape as slide_blank.part and slide_room.part in the v3 design; a test compares the two.
 //
 // Built in its own frame: x along the slide from its middle, y from the module's port face toward the pocket floor,
-// z from the numbered face to the back. The finger is free at the port face, so a v3 slide goes in one way up.
+// z from the numbered face to the back. The tab is free at the pocket floor, over the module's cutout: pull it out
+// and up and the slide comes with it. A v3 slide goes in one way up.
 
 export const V3 = Object.freeze({
   thick: 1.4, backGap: 0.1, topGap: 0.1, floor: 15, slope: 0.7,
-  keyApart: 36.5, keyLong: 8, keyMiddle: 7.5, keyHigh: 1, keyHalf: 2.25,
-  fingerWidth: 4, fingerThick: 1, fingerRoot: 13, slit: 0.5,
-  hookFrom: 3.6, hookHigh: 1, hookRamp: 2,
+  keyApart: 36.5, keyLong: 10, keyMiddle: 8.2, keyHigh: 1.8, keyHalf: 2.4, keyNose: 0.3, keyCorner: 0.4,
+  fingerWidth: 4, fingerThick: 1, fingerRoot: 5.5, slit: 0.5, nailBevel: 0.3,
+  hookFrom: 11.2, hookHigh: 0.8, hookRamp: 1.5,
   leadIn: 0.4, foot: 0.3,
   textMiddle: 7.55,
 });
 
-// Half the width the finger and the flared mouths of its slits take out of the numbered face.
+// How thick a number strip is at its thickest, for the case's spare strip slots. d: derive(params).
+export const stripThickness = (d, design) => design === 'v3' ? V3.thick + Math.max(V3.keyHigh, V3.hookHigh) : d.StripMaxThick;
+
+// Half the width the tab and the flared mouths of its slits take out of the numbered face.
 export const FINGER_HALF = V3.fingerWidth / 2 + V3.slit + 0.2;
 
 // A polygon with some corners rounded: r[i] is the radius at corner i (0 keeps it sharp).
@@ -66,31 +70,33 @@ export function slideBlank(T, length, gap) {
   }
   body = T.k(body.subtract(T.union(cuts)));
 
-  // Two dovetail keys keep the middle from bowing out. Their ends slope to match the channels.
-  const half = s.keyHalf - s.slope * s.backGap - gap * square, k0 = s.keyMiddle - s.keyLong / 2, k1 = k0 + s.keyLong;
+  // Two dovetail keys, shaped like the end connectors, keep the middle from bowing out or pulling off: 45 degree sides
+  // with rounded corners. The end that goes in first slopes to match the channel, and the other end is eased.
+  const half = s.keyHalf - s.backGap - gap * Math.SQRT2, high = s.keyHigh, k0 = s.keyMiddle - s.keyLong / 2, k1 = k0 + s.keyLong;
   const keys = [];
   for (const x of [-s.keyApart / 2, s.keyApart / 2]) {
-    const lo = half - 0.5 * s.slope, hi = half + s.slope * s.keyHigh;
-    keys.push(T.prismXZ([[x - lo, t - 0.5], [x + lo, t - 0.5], [x + hi, t + s.keyHigh], [x - hi, t + s.keyHigh]], k1, s.keyLong));
+    keys.push(T.prismXZ(rounded([[x - half - 2, t - 0.5], [x + half + 2, t - 0.5], [x + half + 2, t], [x + half, t], [x + half + high, t + high],
+      [x - half - high, t + high], [x - half, t], [x - half - 2, t]], [0, 0, 0, s.keyNose, s.keyCorner, s.keyCorner, s.keyNose, 0]), k1, s.keyLong));
   }
-  body = T.k(body.add(T.union(keys)));
-  body = T.k(body.subtract(T.union([
-    T.prismYZ([[k1 + 0.01, t], [k1 + 1, t], [k1 + 1, t + 2], [k1 - 2, t + 2]], x0, wide),
-    T.prismYZ([[k0 - 0.01, t], [k0 - 1, t], [k0 - 1, t + 2], [k0 + 2, t + 2]], x0, wide),
-  ])));
+  const ends = T.union([
+    T.prismYZ([[k1 + 0.01, t], [k1 + 1, t], [k1 + 1, t + high + 1], [k1 - high - 1, t + high + 1]], x0, wide),
+    T.prismYZ([[k0 - 0.01, t + high - 0.5], [k0 - 0.01, t + high + 1], [k0 + 1.5, t + high + 1]], x0, wide),
+  ]);
+  body = T.k(body.add(T.k(T.union(keys).subtract(ends))));
 
-  // The finger: two slits, open at the port face and wider in the first layers, then thinned from the back with the
-  // hook left standing. The hook has a ramp on the side that goes in first and a square face that holds.
+  // The pull tab: two slits, open at the end that goes in first and wider in the first layers, then thinned from the back
+  // with the hook left standing. The hook has a square face that holds and a ramp on the side that goes in first.
+  // The solid slide above the tab (fingerRoot) keeps the two halves stiff; a shorter tab would strain too much.
   const xs = s.fingerWidth / 2 + s.slit / 2, slits = [];
   for (const m of [-1, 1]) {
-    slits.push(T.prismXY(slot(m * xs, -2, s.fingerRoot - s.slit / 2, s.slit), -1, t + 3));
-    slits.push(T.prismXY(slot(m * xs, -2, s.fingerRoot - s.slit / 2, s.slit + 0.4), -1, 1.2));
+    slits.push(T.prismXY(slot(m * xs, s.fingerRoot + s.slit / 2, end + 2, s.slit), -1, t + 3));
+    slits.push(T.prismXY(slot(m * xs, s.fingerRoot + s.slit / 2, end + 2, s.slit + 0.4), -1, 1.2));
   }
   body = T.k(body.subtract(T.union(slits)));
   const top = t + s.hookHigh, thin = s.fingerThick, ramp = s.hookFrom + 0.5 + (top - thin) * s.hookRamp;
-  body = T.k(body.add(T.box(-s.fingerWidth / 2, s.hookFrom, 0.5, s.fingerWidth, 4, top - 0.5)));
-  const space = rounded([[-1, thin - 0.45], [s.topGap, thin - 0.45], [s.topGap + 1.6, thin], [s.hookFrom, thin], [s.hookFrom, top], [s.hookFrom + 0.5, top],
-    [ramp, thin], [s.fingerRoot - 1, thin], [s.fingerRoot, t], [s.fingerRoot, t + 3], [-1, t + 3]], [0, 0, 0, 0.3, 0, 0, 2.5, 1, 0, 0, 0]);
+  body = T.k(body.add(T.box(-s.fingerWidth / 2, s.hookFrom, 0.5, s.fingerWidth, 3.4, top - 0.5)));
+  const space = rounded([[s.fingerRoot, t + 3], [s.fingerRoot, t], [s.fingerRoot + 1, thin], [s.hookFrom, thin], [s.hookFrom, top], [s.hookFrom + 0.5, top],
+    [ramp, thin], [end, thin - s.nailBevel], [end + 1, thin - s.nailBevel], [end + 1, t + 3]], [0, 0, 1, 0.3, 0, 0, 0, 0, 0, 0]);
   const w = s.fingerWidth + 2 * s.slit;
   return T.k(body.subtract(T.prismYZ(space, -w / 2, w)));
 }

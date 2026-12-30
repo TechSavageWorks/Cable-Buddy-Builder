@@ -2,6 +2,7 @@
 import { PARAMS, GROUPS, DEFAULTS, problems as problemsOf, paramsFor, usedBy, derive, stripLock } from './engine/params.mjs';
 import { caseLayout, stripSlots, STORE } from './engine/case.mjs';
 import { DEFAULT_CONFIG, normalizeConfig, normalizeSavedConfig, stripPlan, moduleCount, caseLanes } from './engine/build.mjs';
+import { stripThickness } from './engine/slide-v3.mjs';
 import { ACCESSORIES, ACCESSORY_GROUPS, accessoriesFor } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
 import { partLists, stripSeats, slideUpright, fitSlideMatrices, FIT_UPRIGHT, LID, CLASP, TURN_Z_180, END_DIRECTION, claspMatrices, claspAngle, lidSlider, lidFromSlider, normalizeAssembly, assemblyPlan, multiply, translate, lidMatrix, rowBeside, fitStripMatrices } from './engine/assembly.mjs';
@@ -337,10 +338,10 @@ const DESIGN_TEXT = {
     pocket: 'A short pocket block and four short strips with different end gaps. Print it first, then set the strip end gap to the strip that slides in best.',
   },
   v3: {
-    note: 'Stronger connectors and spring finger number slides. New: print the fit test first. v3 parts and slides do not fit v1 or v2 modules.',
+    note: 'Stronger connectors and number slides with a pull tab. New: print the fit test first. v3 parts and slides do not fit v1 or v2 modules.',
     print: 'v3 modules print either way up with no supports. Port side up gives the port face a smooth top finish.',
     acc: 'End caps, adapters and other parts with the v3 connector. Use them with v3 modules only.',
-    pocket: 'A short pocket block and four short slides with different end gaps. Push each one in until its finger clicks. Set the strip end gap to the one that goes in with a light push and does not rattle.',
+    pocket: 'A short pocket block and four short slides with different end gaps. Push each one in until its tab clicks. Set the strip end gap to the one that goes in with a light push and does not rattle.',
   },
 };
 function renderDesign() {
@@ -381,7 +382,7 @@ function render() {
   for (const el of [$('lanes'), $('rackSlots'), $('holdDown'), ...['hinges', 'locks', 'dividers'].flatMap(stepper), ...$('caseTextStyle').querySelectorAll('button')]) el.disabled = !caseOn;
   const textOn = caseOn && config.case.textStyle !== 'none';
   for (const el of [$('caseText'), ...stepper('caseTextSize')]) el.disabled = !textOn;
-  const slots = stripSlots(derive(activeParams()).StripMaxThick, config.case.rackSlots);
+  const slots = stripSlots(stripThickness(derive(activeParams()), config.design), config.case.rackSlots);
   const layout = caseLayout(config.case.lanes, slots);
   const widthNote = slots.span > STORE.band ? ' Use the matching wider base and lid.' : '';
   $('slotNote').textContent = !caseOn ? '' : slots.count + (slots.count === 1 ? ' slot' : ' slots') + ' at ' + round(slots.width)

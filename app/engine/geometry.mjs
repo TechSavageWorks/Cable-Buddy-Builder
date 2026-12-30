@@ -302,7 +302,7 @@ async function strip(T, d, labels, font, look = {}) {
 }
 
 // ---------------------------------------------------------------- v3 number slides (slide-v3.mjs)
-// A v3 slide goes in with its finger at the port face in both pockets, so in the -Y pocket it is turned about z, where
+// A v3 slide goes in with its tab at the pocket floor in both pockets, so in the -Y pocket it is turned about z, where
 // a v2 strip is turned over about x. look.bottom letters it for that pocket: the numbers run the other way along it and
 // are turned half round, so the ports still pair up (2 under 1) and the bottom row reads as it does on v2.
 // Returned in the slide's own frame, which is also its print position: numbered face down on the bed.
@@ -314,7 +314,7 @@ async function slideV3(T, d, labels, font, look = {}) {
     const text = String(label ?? '').trim();
     if (!text) return;
     const x = (other ? 2.5 - i : i - 2.5) * F.PITCH, off = Math.abs(x);
-    // Clear of the next port's number, the sloped end and the spring finger's slits.
+    // Clear of the next port's number, the sloped end and the pull tab's slits.
     const room = Math.min(F.PITCH - 2.5, 2 * (front - off) - 1.0, 2 * (off - FINGER_HALF) - 0.8);
     const tall = V3.floor - V3.topGap - 1.5;
     const o = labelOutline(font, text, side ? Math.min(d.NumberHeight, room) : d.NumberHeight, side ? tall : room);
@@ -324,7 +324,7 @@ async function slideV3(T, d, labels, font, look = {}) {
   return slideNumbers(T, body, out, d.StripEngrave);
 }
 
-// The fit test's short slides, with the gap beside the finger.
+// The fit test's short slides, with the gap beside the tab.
 export const FIT_V3 = Object.freeze({ length: 52, labelX: -13, labelHeight: 5, engrave: 0.6 });
 async function fitSlideV3(T, gap, font) {
   const o = labelOutline(font, gap.toFixed(2), FIT_V3.labelHeight / ONE_FIT, 16);

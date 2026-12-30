@@ -35,7 +35,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 </table>
 
 ### Choose what to print
-- **Design:** **v2** is the design on MakerWorld and the default. **v3** has stronger connectors, modules that print either way up with no supports, and number slides that click in with a spring finger. v3 parts and slides do not fit v1 or v2 modules, so keep each chain to one design. v3 is new and has not been test printed: print its fit test first, and do not leave a loaded v3 chain hanging from its loop end caps.
+- **Design:** **v2** is the design on MakerWorld and the default. **v3** has stronger connectors, modules that print either way up with no supports, and number slides that click in and come out by pulling a tab. v3 parts and slides do not fit v1 or v2 modules, so keep each chain to one design. v3 is new and has not been test printed: print its fit test first, and do not leave a loaded v3 chain hanging from its loop end caps.
 - **Modules:** 1 to 24, printed port side down (no supports) or port side up. Untick **Print modules** to leave them out; the count still sets how many number strips print, so strips can be printed on their own.
 - **Number strips:** first number, an optional prefix such as `A`, four numbering orders named for the equipment that uses them (top odd and bottom even as on Cisco, Ubiquiti UniFi, HPE Aruba, Netgear and Juniper switches and vertical-numbered patch panels, top even and bottom odd as on MikroTik CRS326 switches, in order on each module, or the whole top row first as on standard 48-port patch panels), a separate turn for the top and bottom numbers (0, 90, 180 or 270 degrees), Flip strips for modules hung upside down, and a **Style** of 2 color, engraved or **Blank**. Blank prints both strips of every module with no numbers. **Extra blank strips** adds spares, and they print on their own too: untick **Print module strips** and set **Extra blank strips**.
 - **Loop end caps** (in **Attachments**, with the other end caps): F and M caps with a tab and a 16 mm hole for hanging a chain of modules. On cap M the tab also closes the strap opening below the cap's outer wall: the loop does the hanging.
@@ -76,7 +76,7 @@ These settings are for v2. A v3 module is one finished shape, so v3 shows only *
 <details>
 <summary><b>The v3 design</b></summary>
 <br>
-<img src="docs/images/design-v3.png" alt="Design set to v3: a teal module with rounded interlocking connectors, orange loop end caps and a blue number slide with its spring finger between 5 and 7" width="900">
+<img src="docs/images/design-v3.png" alt="Design set to v3: a teal module with rounded interlocking connectors, orange loop end caps and a blue number slide with its pull tab between 5 and 7" width="900">
 </details>
 
 <details>

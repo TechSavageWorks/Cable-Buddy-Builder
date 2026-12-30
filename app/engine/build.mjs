@@ -8,6 +8,7 @@ import { stlFiles } from './stl.mjs';
 import { writeProject, loadBaseSettings } from './bambu.mjs';
 import { readAsset, parseStl, transformMesh, meshVolume } from './mesh.mjs';
 import { accessoriesFor, partFolder, normalizeAccessories } from './accessories.mjs';
+import { stripThickness } from './slide-v3.mjs';
 import { caseLayout, caseShell, stripSlots, caseFeatures, caseBaseSlots, caseLidHoldDown, dividerHoldDown, lidText, HINGES, LOCKS, TEXT_SIZE, TEXT_STYLES, STORE, UNIVERSAL_RACK } from './case.mjs';
 import { DEFAULT_COLORS, normalizeColors, partColor, MAX_COLORS } from './colors.mjs';
 
@@ -148,8 +149,8 @@ function cached(key, make) {
   }
   return featureCache.get(key);
 }
-function caseParts(wasm, font, lanes, k, params) {
-  const d = derive(params), thick = Math.round(d.StripMaxThick * 1000) / 1000, height = Math.round(d.StripHeight * 1000) / 1000;
+function caseParts(wasm, font, lanes, k, params, design) {
+  const d = derive(params), thick = Math.round(stripThickness(d, design) * 1000) / 1000, height = Math.round(d.StripHeight * 1000) / 1000;
   const layout = caseLayout(lanes, stripSlots(thick, k.rackSlots));
   // Three fitted and three universal slots can have different widths for the same strip.
   const key = [lanes, layout.plan.count, layout.plan.width, k.hinges, k.locks].join(':');
@@ -237,7 +238,7 @@ export async function build(input, { previewOnly = false, stlOnly = false, onPro
   }
   const k = cfg.case;
   const lanes = caseLanes(cfg);
-  const cp = lanes ? await caseParts(wasm, font, lanes, k, params) : null;
+  const cp = lanes ? await caseParts(wasm, font, lanes, k, params, cfg.design) : null;
   const filed = async file => /^hinge-test/.test(file) ? casePart(file) : file === 'clasp' ? casePart(file) : cp.divider;
   const caseItem = async (file, name, colorKey) => ({ name, extruder: C.body, settings: {}, parts: [{ name: name.replace(/^Case /, ''), colorKey, mesh: await filed(file) }] });
   if (lanes) {
@@ -311,7 +312,7 @@ export async function buildView(input, view) {
   const { wasm, font } = await engine();
   const k = cfg.case;
   if (view === 'case') {
-    const cp = await caseParts(wasm, font, k.lanes, k, params);
+    const cp = await caseParts(wasm, font, k.lanes, k, params, cfg.design);
     return { ok: true, base: cp.base, lid: cp.lid, lidInlay: cp.lidInlay, clasp: await casePart('clasp'), divider: cp.divider, clasps: k.locks, dividers: k.dividers };
   }
   if (view === 'hingeTest') return { ok: true, base: await casePart('hinge-test-base'), lid: await casePart('hinge-test-lid') };

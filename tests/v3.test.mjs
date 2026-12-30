@@ -1,4 +1,4 @@
-// The v3 design: spring finger number slides made by the engine, and the finished v3 parts they go into.
+// The v3 design: pull tab number slides made by the engine, and the finished v3 parts they go into.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULTS, paramsFor, V3_PARAMS } from '../app/engine/params.mjs';
@@ -28,17 +28,17 @@ test('v3 uses only its own settings, so a v2 lock choice cannot change or block 
   for (const k of Object.keys(DEFAULTS)) assert.equal(p[k], V3_PARAMS.includes(k) && k === 'StripGap' ? 0.3 : DEFAULTS[k], k);
 });
 
-test('v3 slides are closed, one piece, numbered face on the bed, 2.4 mm thick with their keys', async () => {
+test('v3 slides are closed, one piece, numbered face on the bed, 3.2 mm thick with their keys', async () => {
   const r = await slides({ a: { labels: ['1', '3', '5', '7', '9', '11'] }, blank: null, long: { labels: ['ABC100', 'ABC102', 'ABC104', 'ABC106', 'ABC108', 'ABC110'] } });
   for (const [k, s] of Object.entries(r)) {
     const b = bounds([s.body]);
     assert(isClosed(s.body), k); assert.equal(man(s.body).decompose().length, 1, k + ' is one piece');
-    assert(Math.abs(b.lo[2]) < 1e-6 && Math.abs(b.hi[2] - 2.4) < 1e-4, k + ' z ' + b.lo[2] + ' to ' + b.hi[2]);
+    assert(Math.abs(b.lo[2]) < 1e-6 && Math.abs(b.hi[2] - 3.2) < 1e-4, k + ' z ' + b.lo[2] + ' to ' + b.hi[2]);
     if (!s.numbers) continue;
-    // The numbers fill what was cut, and stay clear of the spring finger and its slits.
+    // The numbers fill what was cut, and stay clear of the pull tab and its slits.
     assert(man(s.body).intersect(man(s.numbers)).volume() < 1e-4, k + ' numbers fit their pockets');
     const finger = wasm.Manifold.cube([5.4, 20, 5], true).translate([0, 5, 0]);
-    assert(man(s.numbers).intersect(finger).volume() < 1e-9, k + ' numbers clear the finger');
+    assert(man(s.numbers).intersect(finger).volume() < 1e-9, k + ' numbers clear the tab');
   }
 });
 
@@ -122,6 +122,11 @@ test('a whole v3 project with every part lays out on plates with the settings it
 test('v3 slides fit the spare strip slots of every case', async () => {
   const s = await slides({ a: { labels: ['1', '3', '5', '7', '9', '11'] } }), b = bounds([s['strip:a'].body]);
   const { derive } = await import('../app/engine/params.mjs'), d = derive(DEFAULTS);
-  assert(b.hi[2] - b.lo[2] <= d.StripMaxThick + 0.05, 'thickness ' + b.hi[2] + ' against ' + d.StripMaxThick);
+  const { stripThickness } = await import('../app/engine/slide-v3.mjs'), { stripSlots } = await import('../app/engine/case.mjs'), thick = stripThickness(d, 'v3');
+  assert.equal(stripThickness(d, 'v2'), d.StripMaxThick);
+  assert(Math.abs(b.hi[2] - b.lo[2] - thick) < 1e-4, 'thickness ' + b.hi[2] + ' against ' + thick);
+  // The standard rack is the same for both designs, so a case that is already printed takes either.
+  assert.deepEqual(stripSlots(thick), stripSlots(d.StripMaxThick));
+  for (const n of [0, 1, 2, 3, 4]) assert(stripSlots(thick, n).width >= thick + 0.5 - 1e-9, 'rack of ' + n);
   assert(b.hi[1] - b.lo[1] <= d.StripHeight + 0.05, 'height ' + (b.hi[1] - b.lo[1]) + ' against ' + d.StripHeight);
 });

@@ -98,7 +98,7 @@ export function clampParams(input = {}) {
   return out;
 }
 
-// The part designs. v3 has stronger connectors, print-either-way modules and spring finger number slides. Its module,
+// The part designs. v3 has stronger connectors, print-either-way modules and pull tab number slides. Its module,
 // caps and attachments are finished shapes, so only these settings change a v3 part; the others keep their defaults.
 export const DESIGNS = ['v2', 'v3'];
 export const V3_PARAMS = ['StripGap', 'NumberHeight', 'StripEngrave'];

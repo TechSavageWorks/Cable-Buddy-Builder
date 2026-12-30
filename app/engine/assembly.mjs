@@ -3,7 +3,8 @@
 // (x 156.59 to 272.24, y -18.5 to 12.5, z -14 to 3). The poses were found by matching each part's connector
 // against the base end caps (overlap 0.91 to 1.00), and the SFP modules against the RJ45 module; a test checks them.
 
-import { ACCESSORIES } from './accessories.mjs';
+import { accessoriesFor } from './accessories.mjs';
+import { V3_POSES, V3_LINKS } from './v3-parts.mjs';
 import { unitPositions } from './case.mjs';
 
 // Row-major 4 x 4: scale each axis by s (1 or -1), then move by t.
@@ -53,7 +54,7 @@ export const VIEWS = [
   { key: 'hingeTest', name: 'Case hinge test', engine: true, lid: true },
   { key: 'fitTest', name: 'Strip fit test', engine: true, slide: true },
   { key: 'strips', name: 'Number strips', engine: true },
-  ...ACCESSORIES.map(a => ({ key: a.key, name: a.name, file: a.file })),
+  ...accessoriesFor('v2').map(a => ({ key: a.key, name: a.name, file: a.file })),
 ];
 
 // lid: how far the case lid is open, in degrees (0 closed, 180 laid flat). out: how far the strips are slid out, in mm.
@@ -72,7 +73,39 @@ export const SECTION = Object.freeze({ axes: Object.freeze(['off', 'x', 'y', 'z'
 export const END_DIRECTION = Object.freeze({ tongue: -1, slot: 1 });
 export const DEFAULT_ASSEMBLY = Object.freeze({ main: 'module', tongue: 'loopF', slot: 'loopM', view: 'chain', lid: LID.default, out: SLIDE.default, ends: ENDS.default, clasp: CLASP.default, section: 'off', cut: SECTION.default, flip: false });
 
-export function normalizeAssembly(a = {}) {
+// The same choices for either design. v3 adds parts that go between two modules, and every v3 part is a finished file.
+const V3_BETWEEN = [
+  { key: 'lc', name: 'LC fiber adapter and a module', file: 'lc-adapter' },
+  { key: 'sfpFour', name: 'SFP 4-port adapter and a module', file: 'sfp-four' },
+];
+const V3_ENGINE = { module: 'module', loopF: 'loop-end-cap-f', loopM: 'loop-end-cap-m' };
+const v3Part = p => p.key === 'none' ? p : { ...p, engine: undefined, colorKey: p.engine || p.key, file: 'v3/' + (V3_ENGINE[p.key] || p.file), pose: V3_POSES[p.key], ...(V3_LINKS[p.key] ? { link: V3_LINKS[p.key] } : {}) };
+const beforeNone = (list, more) => [...list.slice(0, -1), ...more, list[list.length - 1]];
+const filed = p => p.file ? { ...p, file: 'accessories/' + p.file } : p;
+const LISTS = {
+  v2: { main: MAIN_PARTS.map(filed), tongue: TONGUE_PARTS.map(filed), slot: SLOT_PARTS.map(filed) },
+  v3: { main: MAIN_PARTS.map(v3Part), tongue: beforeNone(TONGUE_PARTS, V3_BETWEEN).map(v3Part), slot: SLOT_PARTS.map(v3Part) },
+};
+const viewsOf = design => [...VIEWS.filter(v => v.engine || v.key === 'chain'),
+  ...accessoriesFor(design).map(a => ({ key: a.key, name: a.name, file: (design === 'v3' ? 'v3/' : 'accessories/') + a.file }))];
+LISTS.v2.view = viewsOf('v2'); LISTS.v3.view = viewsOf('v3');
+// { main, tongue, slot, view }: the choices of a design. File names here include the folder under parts/.
+export const partLists = design => LISTS[design] || LISTS.v2;
+
+// How a strip built for the +Y pocket sits in the design frame, and in the -Y pocket. A v2 strip is already in the design
+// frame and is turned over about x for the other side. A v3 slide lies in its own frame (slide-v3.mjs) and is turned about z.
+const V3_SEAT = [-1, 0, 0, 214.83, 0, 0, -1, 12.4, 0, -1, 0, 3, 0, 0, 0, 1];
+const STRIP_SEATS = {
+  v2: [pose(KEEP, [0, 0, 0]), pose([1, -1, -1], [0, -6, 2 * -4.55])],
+  v3: [V3_SEAT, null],
+};
+export const stripSeats = design => STRIP_SEATS[design] || STRIP_SEATS.v2;
+
+// A v3 slide shown with its numbers the right way up: the ones lettered for the bottom pocket are turned half round.
+export const slideUpright = turned => turned ? multiply(V3_SEAT, [-1, 0, 0, 0, 0, -1, 0, 15.1, 0, 0, 1, 0, 0, 0, 0, 1]) : V3_SEAT;
+
+export function normalizeAssembly(a = {}, design = 'v2') {
+  const { main: MAIN_PARTS, tongue: TONGUE_PARTS, slot: SLOT_PARTS, view: VIEWS } = partLists(design);
   const pick = (list, v, d) => list.some(x => x.key === v) ? v : d;
   const num = (v, r) => Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(r.max, Math.max(r.min, Math.round(Number(v)))) : r.default;
   return { main: pick(MAIN_PARTS, a?.main, DEFAULT_ASSEMBLY.main), tongue: pick(TONGUE_PARTS, a?.tongue, DEFAULT_ASSEMBLY.tongue), slot: pick(SLOT_PARTS, a?.slot, DEFAULT_ASSEMBLY.slot),
@@ -148,6 +181,15 @@ export function fitStripMatrices(n, out = 0) {
   return at.slice(0, n).map(m => multiply(m, translate(0, 0, out)));
 }
 
+// The v3 fit test block has one pocket, on its -y side in print position. The first slide sits in it, as on the module;
+// the others lie in front of it. FIT_UPRIGHT stands it all the way it is used: ports up, numbers readable.
+export const FIT_UPRIGHT = pose(PORT_DOWN, [0, 0, 0]);
+const SLIDE_HIGH = 2.4;
+export function fitSlideMatrices(n, block, out = 0) {
+  const seat = multiply(V3_POSES.fitSlide, translate(0, -out, 0));
+  return Array.from({ length: n }, (_, i) => i ? multiply(translate(0, block.lo[1] + 5 - 20 * i, block.hi[2] - SLIDE_HIGH), TURN_Z_180) : seat);
+}
+
 export function multiply(a, b) {
   const out = new Array(16).fill(0);
   for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) for (let k = 0; k < 4; k++) out[r * 4 + c] += a[r * 4 + k] * b[k * 4 + c];
@@ -158,8 +200,9 @@ export function multiply(a, b) {
 //   { engine: 'module' | 'capF' | 'capM' }, { file: '<attachment file>' } or { strips: true } (the main module's strips),
 // and matrix is row-major (null for the design frame as built). end: 'tongue' or 'slot' for a part on that end and
 // anything beyond it, so the view can slide them off along the joint. colorKey: which color the part takes (colors.mjs).
-export function assemblyPlan(choice) {
-  const c = normalizeAssembly(choice), out = [];
+export function assemblyPlan(choice, design = 'v2') {
+  const { main: MAIN_PARTS, tongue: TONGUE_PARTS, slot: SLOT_PARTS } = partLists(design);
+  const c = normalizeAssembly(choice, design), out = [];
   const main = MAIN_PARTS.find(x => x.key === c.main);
   const addMain = (at, end) => {
     if (main.key === 'none') return;
@@ -170,8 +213,9 @@ export function assemblyPlan(choice) {
   addMain(null, null);
   for (const [end, part] of [['tongue', TONGUE_PARTS.find(x => x.key === c.tongue)], ['slot', SLOT_PARTS.find(x => x.key === c.slot)]]) {
     if (part.key === 'none') continue;
-    out.push({ source: part.engine ? { engine: part.engine } : { file: part.file }, matrix: part.pose || null, end, colorKey: part.engine || part.key });
+    out.push({ source: part.engine ? { engine: part.engine } : { file: part.file }, matrix: part.pose || null, end, colorKey: part.colorKey || part.engine || part.key });
     if (part.link) addMain(part.link, end);
   }
   return out;
 }
+STRIP_SEATS.v3[1] = multiply(pose(TURN_Z, [2 * 214.83, -6, 0]), V3_SEAT);

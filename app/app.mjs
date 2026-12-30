@@ -1,27 +1,33 @@
 // The window: settings panel, live 3D preview, print plates and saving the 3MF.
-import { PARAMS, GROUPS, DEFAULTS, problems as paramProblems, derive, stripLock } from './engine/params.mjs';
+import { PARAMS, GROUPS, DEFAULTS, problems as problemsOf, paramsFor, usedBy, derive, stripLock } from './engine/params.mjs';
 import { caseLayout, stripSlots, STORE } from './engine/case.mjs';
 import { DEFAULT_CONFIG, normalizeConfig, normalizeSavedConfig, stripPlan, moduleCount, caseLanes } from './engine/build.mjs';
-import { ACCESSORIES, ACCESSORY_GROUPS } from './engine/accessories.mjs';
+import { ACCESSORIES, ACCESSORY_GROUPS, accessoriesFor } from './engine/accessories.mjs';
 import { Viewer } from './viewer.mjs';
-import { MAIN_PARTS, TONGUE_PARTS, SLOT_PARTS, VIEWS, LID, CLASP, TURN_Z_180, END_DIRECTION, claspMatrices, claspAngle, lidSlider, lidFromSlider, normalizeAssembly, assemblyPlan, multiply, translate, lidMatrix, rowBeside, fitStripMatrices } from './engine/assembly.mjs';
+import { partLists, stripSeats, slideUpright, fitSlideMatrices, FIT_UPRIGHT, LID, CLASP, TURN_Z_180, END_DIRECTION, claspMatrices, claspAngle, lidSlider, lidFromSlider, normalizeAssembly, assemblyPlan, multiply, translate, lidMatrix, rowBeside, fitStripMatrices } from './engine/assembly.mjs';
 import { readAsset, parseStl, bounds } from './engine/mesh.mjs';
 import { COLOR_GROUPS, COLOR_PARTS, partColor, groupColor, colorPattern } from './engine/colors.mjs';
 import { zipSync } from '../node_modules/fflate/esm/browser.js';
 
-const SCHEMA = 3; // Universal rack mode is a string. Older versions can only store a slot count.
+const SCHEMA = 4; // 3: the universal rack mode is a string. 4: config.design; older versions would turn a v3 project into v2.
 const desk = window.CableBuddyDesktop || null;
 const $ = id => document.getElementById(id);
 const App = window.CableBuddyApp = { ready: false, busy: false };
 
 let config = normalizeConfig(DEFAULT_CONFIG);
 let theme = 'system', lastFolder = '', tab = 'assembly', plateIndex = 0, showingAll = false;
-let preview = null, full = null, fullKey = '', lastSaved = '';
+let preview = null, previewKey = '', previewDesign = '', full = null, fullKey = '', lastSaved = '';
 // Parts shown in the Assembled view. A view choice only: it is not part of the build config.
 const PARTS = ['strips', 'numbers'];
 let shown = Object.fromEntries(PARTS.map(k => [k, true]));
 // Which main module and which part on each end the Assembled view shows.
 let assembly = normalizeAssembly();
+
+// The settings the chosen design uses, and what is wrong with them.
+const activeParams = () => paramsFor(config.params, config.design);
+const paramProblems = () => problemsOf(activeParams());
+const titled = name => name + (isV3() ? ' v3' : '');
+const isV3 = () => config.design === 'v3';
 
 // ---------------------------------------------------------------- engine worker
 const worker = new Worker(new URL('./engine/worker.mjs', import.meta.url), { type: 'module' });
@@ -75,6 +81,7 @@ const checks = {
   holdDown: [c => c.case.holdDown, (c, v) => { c.case.holdDown = v; }],
 };
 const segments = {
+  design: [c => c.design, (c, v) => { c.design = v; }],
   modOrient: [c => c.modules.orientation, (c, v) => { c.modules.orientation = v; }],
   stripTurn: [c => String(c.strips.turn), (c, v) => { c.strips.turn = Number(v); }],
   stripTurnBottom: [c => String(c.strips.turnBottom), (c, v) => { c.strips.turnBottom = Number(v); }],
@@ -100,7 +107,9 @@ const NUMBERING_VENDORS = {
 function edit(change, { rebuild = true } = {}) {
   const c = structuredClone(config);
   change(c);
+  const before = config.design;
   config = normalizeConfig(c);
+  if (config.design !== before) { assembly = normalizeAssembly(assembly, config.design); fillPickers(); drawnView = ''; }
   render();
   saveSettings();
   if (rebuild) schedulePreview(); else redrawColors();
@@ -176,7 +185,7 @@ function buildAccessories() {
     }
   }
   $('accAll').addEventListener('click', () => edit(c => {
-    c.accessories = Object.fromEntries(ACCESSORIES.map(a => [a.key, Math.max(1, c.accessories[a.key])]));
+    c.accessories = { ...c.accessories, ...Object.fromEntries(accessoriesFor(c.design).map(a => [a.key, Math.max(1, c.accessories[a.key])])) };
     c.caps = { f: Math.max(1, c.caps.f), m: Math.max(1, c.caps.m) };
   }));
   $('accNone').addEventListener('click', () => edit(c => { c.accessories = {}; c.caps = { f: 0, m: 0 }; }));
@@ -319,6 +328,27 @@ function tipButton(text) {
   return b;
 }
 
+// What the words on the page say depends on the design.
+const DESIGN_TEXT = {
+  v2: {
+    note: 'The design on MakerWorld. Its parts join v1 modules too.',
+    print: 'Port side down prints with no supports. Port side up gives the port face a smooth top finish and adds a thin snap-off support under the connector tongue.',
+    acc: 'End caps, adapters and other parts for the ends of a module chain. They join v1 and v2 modules alike.',
+    pocket: 'A short pocket block and four short strips with different end gaps. Print it first, then set the strip end gap to the strip that slides in best.',
+  },
+  v3: {
+    note: 'Stronger connectors and spring finger number slides. New: print the fit test first. v3 parts and slides do not fit v1 or v2 modules.',
+    print: 'v3 modules print either way up with no supports. Port side up gives the port face a smooth top finish.',
+    acc: 'End caps, adapters and other parts with the v3 connector. Use them with v3 modules only.',
+    pocket: 'A short pocket block and four short slides with different end gaps. Push each one in until its finger clicks. Set the strip end gap to the one that goes in with a light push and does not rattle.',
+  },
+};
+function renderDesign() {
+  const t = DESIGN_TEXT[config.design];
+  $('designNote').textContent = t.note; $('accHelp').textContent = t.acc;
+  for (const [id, text] of [['printTip', t.print], ['fitTip', t.pocket]]) { $(id).dataset.tip = text; $(id).setAttribute('aria-label', text); }
+}
+
 function render() {
   for (const [id, [get]] of Object.entries(plainInputs)) $(id).value = get(config);
   $('prefix').value = config.strips.prefix;
@@ -351,7 +381,7 @@ function render() {
   for (const el of [$('lanes'), $('rackSlots'), $('holdDown'), ...['hinges', 'locks', 'dividers'].flatMap(stepper), ...$('caseTextStyle').querySelectorAll('button')]) el.disabled = !caseOn;
   const textOn = caseOn && config.case.textStyle !== 'none';
   for (const el of [$('caseText'), ...stepper('caseTextSize')]) el.disabled = !textOn;
-  const slots = stripSlots(derive(config.params).StripMaxThick, config.case.rackSlots);
+  const slots = stripSlots(derive(activeParams()).StripMaxThick, config.case.rackSlots);
   const layout = caseLayout(config.case.lanes, slots);
   const widthNote = slots.span > STORE.band ? ' Use the matching wider base and lid.' : '';
   $('slotNote').textContent = !caseOn ? '' : slots.count + (slots.count === 1 ? ' slot' : ' slots') + ' at ' + round(slots.width)
@@ -359,11 +389,15 @@ function render() {
   $('claspNote').textContent = !caseOn ? 'No case. Tick Print the case to print one.'
     : config.case.locks ? config.case.locks + ' clasp' + (config.case.locks > 1 ? 's' : '') + ', one for each lock.' : 'No locks, so no clasps.';
 
-  const bad = new Set(paramProblems(config.params).map(x => x.key));
+  const bad = new Set(paramProblems().map(x => x.key));
+  renderDesign();
   for (const g of GROUPS) {
     let changed = 0;
+    document.querySelector('details[data-group="' + g.id + '"]').hidden = !PARAMS.some(x => x.group === g.id && usedBy(x.key, config.design));
     for (const prm of PARAMS.filter(x => x.group === g.id)) {
       const v = config.params[prm.key], row = document.querySelector('.param[data-key="' + prm.key + '"]');
+      row.hidden = !usedBy(prm.key, config.design);
+      if (row.hidden) continue;
       const isChanged = Math.abs(v - DEFAULTS[prm.key]) > 1e-9;
       changed += isChanged;
       row.classList.toggle('changed', isChanged); row.classList.toggle('bad', bad.has(prm.key));
@@ -383,7 +417,12 @@ function render() {
   }
 
   let accTotal = config.caps.f + config.caps.m;
-  for (const a of ACCESSORIES) { $('acc_' + a.key).value = config.accessories[a.key]; accTotal += config.accessories[a.key]; }
+  const offered = accessoriesFor(config.design);
+  for (const a of ACCESSORIES) {
+    const input = $('acc_' + a.key), now = offered.find(x => x.key === a.key), row = input.closest('.row');
+    row.hidden = !now; input.value = config.accessories[a.key];
+    if (now) { accTotal += config.accessories[a.key]; const tip = row.querySelector('.tip'); tip.dataset.tip = now.help; tip.setAttribute('aria-label', now.help); }
+  }
   $('accCount').textContent = accTotal ? accTotal + ' chosen' : '';
   const plan = stripPlan(config), labeled = plan.filter(s => s.labels);
   $('stripSummary').textContent = !plan.length ? (config.strips.enabled ? 'No strips.' : 'No number strips.')
@@ -404,7 +443,7 @@ function partCounts() {
   if (lanes && c.case.locks) out.push(c.case.locks + ' clasp' + (c.case.locks > 1 ? 's' : ''));
   if (lanes && c.case.dividers) out.push(c.case.dividers + ' divider' + (c.case.dividers > 1 ? 's' : ''));
   if (c.case.hingeTest) out.push('hinge test');
-  const acc = ACCESSORIES.reduce((n, a) => n + c.accessories[a.key], c.caps.f + c.caps.m);
+  const acc = accessoriesFor(c.design).reduce((n, a) => n + c.accessories[a.key], c.caps.f + c.caps.m);
   if (acc) out.push(acc + ' attachment' + (acc > 1 ? 's' : ''));
   return out;
 }
@@ -437,7 +476,7 @@ function schedulePreview() {
 }
 
 async function refresh() {
-  const errs = paramProblems(config.params);
+  const errs = paramProblems();
   showProblems(errs);
   if (errs.length) return;
   if (tab === 'plates') return showPlates();
@@ -446,22 +485,19 @@ async function refresh() {
     const r = await withBusy('Building the preview', () => run('preview', cfg));
     if (seq !== previewSeq) return;
     if (!r.ok) { showProblems(r.problems); return; }
-    preview = r; drawAssembly();
+    preview = r; previewKey = stripColors(JSON.stringify(cfg)); previewDesign = cfg.design; drawAssembly();
   } catch (error) { showProblems([{ message: error.message }]); }
 }
 
 // Attachment meshes for the Assembled view, loaded once from the shipped STLs.
 const fileMeshes = new Map();
 function fileMesh(file) {
-  if (!fileMeshes.has(file)) fileMeshes.set(file, readAsset('../../parts/accessories/' + file + '.stl').then(b => {
+  if (!fileMeshes.has(file)) fileMeshes.set(file, readAsset('../../parts/' + file + '.stl').then(b => {
     const m = parseStl(b);
     return { positions: m.vertProperties, indices: m.triVerts };
   }));
   return fileMeshes.get(file);
 }
-
-// The -Y pocket takes the same strip turned over: 180 degrees about X through y -3, z -4.55.
-const STRIP_FLIP = [1, 0, 0, 0, 0, -1, 0, -6, 0, 0, -1, 2 * -4.55, 0, 0, 0, 1];
 
 // The meshes of a view other than the module chain, built once for each view and set of choices.
 const viewCache = new Map();
@@ -482,20 +518,21 @@ async function assemblyItems(v) {
   const a = assembly, col = key => partColor(config.colors, key);
   if (v.file) return [{ mesh: await fileMesh(v.file), color: col(v.key), matrix: null }];
   if (v.key === 'chain') {
-    if (!preview) return null;
+    if (!preview || previewDesign !== config.design) return null;   // never one design's strips in the other's places
     const parts = preview.parts, items = [];
     const keys = Object.keys(parts).filter(k => k.startsWith('strip:')).map(k => k.slice(6));
     const strips = shown.strips ? [keys[0] || null, keys[1] || keys[0] || null] : [];
     const twoColor = config.strips.style === 'twoColor' && shown.numbers, lift = translate(0, 0, a.out);
-    for (const e of assemblyPlan(a)) {
+    const seats = stripSeats(config.design);
+    for (const e of assemblyPlan(a, config.design)) {
       // A part on an end, and anything beyond it, slides off along the joint.
       const at = e.end && a.ends ? multiply(translate(0, 0, END_DIRECTION[e.end] * a.ends), e.matrix || translate(0, 0, 0)) : e.matrix;
       if (e.source.strips) {
         strips.forEach((key, i) => {
           const s = key && parts['strip:' + key];
           if (!s) return;
-          // Both pockets open at the port face, so both strips slide out upwards: lift after the flip, not before it.
-          const m = multiply(lift, i ? (at ? multiply(at, STRIP_FLIP) : STRIP_FLIP) : (at || translate(0, 0, 0)));
+          // Both pockets open at the port face, so both strips slide out upwards: lift after seating them, not before.
+          const m = multiply(lift, at ? multiply(at, seats[i]) : seats[i]);
           items.push({ mesh: s.body, color: col(key === 'blank' || key === 'preview' ? 'blank' : 'strip'), matrix: m });
           if (twoColor && s.numbers) items.push({ mesh: s.numbers, color: col('numbers'), matrix: m });
         });
@@ -521,16 +558,18 @@ async function assemblyItems(v) {
   }
   if (v.key === 'fitTest') {
     const items = [{ mesh: r.block, color: col('fitBlock'), matrix: null }];
-    fitStripMatrices(r.strips.length, a.out).forEach((m, i) => items.push({ mesh: r.strips[i], color: col('fitStrip'), matrix: m }));
-    return items;
+    (isV3() ? fitSlideMatrices(r.strips.length, boundsOf(r.block), a.out) : fitStripMatrices(r.strips.length, a.out)).forEach((m, i) => items.push({ mesh: r.strips[i], color: col('fitStrip'), matrix: m }));
+    // Stood ports up, with the v3 block's pocket toward the camera.
+    return isV3() ? items.map(it => ({ ...it, matrix: multiply(FIT_UPRIGHT, it.matrix || translate(0, 0, 0)) })) : items;
   }
   if (v.key === 'strips') {
     if (!r.strips.length) { showProblems([{ message: 'No strips to show: set Modules to 1 or more, or add blank strips.' }]); return null; }
     // Two columns, the strips of each module side by side, as they read from the front.
-    const b = boundsOf(r.strips[0].body), w = b.hi[0] - b.lo[0] + 8, h = b.hi[2] - b.lo[2] + 5, items = [];
+    const v3 = isV3(), b = boundsOf(r.strips[0].body), up = v3 ? 1 : 2, w = b.hi[0] - b.lo[0] + 8, h = b.hi[up] - b.lo[up] + 5, items = [];
     const two = shown.numbers;
     r.strips.forEach((s, i) => {
-      const m = translate(-(i % 2) * w, 0, -Math.floor(i / 2) * h);   // the view looks at the strips with +x to the left
+      let m = translate(-(i % 2) * w, 0, -Math.floor(i / 2) * h);   // the view looks at the strips with +x to the left
+      if (v3) m = multiply(m, slideUpright(!s.blank && s.bottom !== config.strips.flip));
       items.push({ mesh: s.body, color: col(s.blank ? 'blank' : 'strip'), matrix: m });
       if (two && s.numbers) items.push({ mesh: s.numbers, color: col('numbers'), matrix: m });
     });
@@ -540,21 +579,24 @@ async function assemblyItems(v) {
 }
 
 // move: only a slider changed, so the parts stay and only their places change. A new view fits the camera to it.
+const currentView = () => { const list = partLists(config.design).view; return list.find(x => x.key === assembly.view) || list[0]; };
 let drawSeq = 0, drawnView = '';
 async function drawAssembly({ move = false } = {}) {
   if (!viewer) return;
-  const v = VIEWS.find(x => x.key === assembly.view) || VIEWS[0];
+  const v = currentView();
   const seq = ++drawSeq;
   let items;
   try { items = await assemblyItems(v); } catch (error) { showProblems([{ message: error.message }]); return; }
   if (!items || seq !== drawSeq || tab !== 'assembly') return;
-  if (!(move && drawnView === v.key && viewer.moveAssembly(items))) viewer.showAssembly(items, drawnView !== v.key);
-  drawnView = v.key;
+  // A new view, or the same view of the other design, starts from its own camera.
+  const drawing = config.design + ':' + v.key;
+  if (!(move && drawnView === drawing && viewer.moveAssembly(items))) viewer.showAssembly(items, drawnView !== drawing);
+  drawnView = drawing;
   markToggles();
 }
 
 function markToggles() {
-  const two = config.strips.style === 'twoColor', rj45 = assembly.main === 'module', v = VIEWS.find(x => x.key === assembly.view) || VIEWS[0];
+  const two = config.strips.style === 'twoColor', rj45 = assembly.main === 'module', v = currentView();
   for (const el of $('partToggles').querySelectorAll('[data-for]')) {
     const on = el.dataset.for.split(' ').some(f => f === v.key || (f === 'lid' && v.lid) || (f === 'slide' && v.slide));
     el.hidden = !on;
@@ -583,15 +625,22 @@ function markToggles() {
   $('sectionFlip').setAttribute('aria-pressed', String(assembly.flip));
 }
 
+// The Assembled view's pickers list the parts of the chosen design.
+const PICKERS = [['showView', 'view'], ['showMain', 'main'], ['showTongue', 'tongue'], ['showSlot', 'slot']];
+function fillPickers() {
+  const lists = partLists(config.design);
+  for (const [id, key] of PICKERS) $(id).replaceChildren(...lists[key].map(p => { const o = document.createElement('option'); o.value = p.key; o.textContent = p.name; return o; }));
+}
+
 let lastOpen = LID.default;
 function bindToggles() {
   for (const b of $('partToggles').querySelectorAll('.toggle-chip[data-part]')) {
     b.addEventListener('click', () => { shown[b.dataset.part] = !shown[b.dataset.part]; saveSettings(); drawAssembly(); markToggles(); });
   }
-  for (const [id, key, list] of [['showView', 'view', VIEWS], ['showMain', 'main', MAIN_PARTS], ['showTongue', 'tongue', TONGUE_PARTS], ['showSlot', 'slot', SLOT_PARTS]]) {
+  fillPickers();
+  for (const [id, key] of PICKERS) {
     const sel = $(id);
-    for (const p of list) { const o = document.createElement('option'); o.value = p.key; o.textContent = p.name; sel.append(o); }
-    sel.addEventListener('change', () => { assembly = normalizeAssembly({ ...assembly, [key]: sel.value }); saveSettings(); drawAssembly(); markToggles(); });
+    sel.addEventListener('change', () => { assembly = normalizeAssembly({ ...assembly, [key]: sel.value }, config.design); saveSettings(); drawAssembly(); markToggles(); });
   }
   // The sliders move the parts as they are dragged, and save once they are let go.
   for (const [id, key] of [['lidAngle', 'lid'], ['slideOut', 'out'], ['endsOut', 'ends']]) {
@@ -599,7 +648,7 @@ function bindToggles() {
       // The Lid slider swings the clasps open first, then opens the lid; back down it shuts the lid and snaps them.
       const clasped = assembly.view === 'case';
       const v = key !== 'lid' ? { [key]: $(id).value } : clasped ? lidFromSlider($(id).value) : { lid: $(id).value, clasp: Number($(id).value) > 0 ? CLASP.open : 0 };
-      assembly = normalizeAssembly({ ...assembly, ...v });
+      assembly = normalizeAssembly({ ...assembly, ...v }, config.design);
       if (key === 'lid' && assembly.lid) lastOpen = assembly.lid;
       markToggles(); drawAssembly({ move: true });
     });
@@ -607,13 +656,13 @@ function bindToggles() {
   }
   // Cross section: the plane moves without rebuilding or moving any part.
   const section = () => { viewer?.setSection({ axis: assembly.section, cut: assembly.cut, flip: assembly.flip }); markToggles(); };
-  $('sectionAxis').addEventListener('change', () => { assembly = normalizeAssembly({ ...assembly, section: $('sectionAxis').value }); section(); saveSettings(); });
-  $('sectionCut').addEventListener('input', () => { assembly = normalizeAssembly({ ...assembly, cut: $('sectionCut').value }); section(); });
+  $('sectionAxis').addEventListener('change', () => { assembly = normalizeAssembly({ ...assembly, section: $('sectionAxis').value }, config.design); section(); saveSettings(); });
+  $('sectionCut').addEventListener('input', () => { assembly = normalizeAssembly({ ...assembly, cut: $('sectionCut').value }, config.design); section(); });
   $('sectionCut').addEventListener('change', () => saveSettings());
-  $('sectionFlip').addEventListener('click', () => { assembly = normalizeAssembly({ ...assembly, flip: !assembly.flip }); section(); saveSettings(); });
+  $('sectionFlip').addEventListener('click', () => { assembly = normalizeAssembly({ ...assembly, flip: !assembly.flip }, config.design); section(); saveSettings(); });
   $('lidClosed').addEventListener('click', () => {
     if (assembly.lid) lastOpen = assembly.lid;
-    assembly = normalizeAssembly({ ...assembly, lid: assembly.lid ? 0 : lastOpen });
+    assembly = normalizeAssembly({ ...assembly, lid: assembly.lid ? 0 : lastOpen }, config.design);
     // Closed shuts the lid and snaps the clasps; opening it again opens them.
     assembly.clasp = assembly.lid ? CLASP.open : 0;
     saveSettings(); markToggles(); drawAssembly({ move: true });
@@ -706,21 +755,22 @@ function setTab(next) {
   $('pager').hidden = tab !== 'plates';
   $('partToggles').hidden = tab !== 'assembly';
   $('plateStrip').hidden = tab !== 'plates' || !full;
-  if (tab === 'assembly') { if (preview) drawAssembly(); else refresh(); }
+  // Settings changed on the plates tab did not rebuild the preview, so do that now.
+  if (tab === 'assembly') { if (preview) drawAssembly(); if (previewKey !== stripColors(key())) refresh(); }
   else showPlates();
 }
 
 // ---------------------------------------------------------------- saving
 // The full project with the current colors, and its file name; null when it cannot be built.
 async function projectToWrite() {
-  if (paramProblems(config.params).length) { showProblems(paramProblems(config.params)); return null; }
+  if (paramProblems().length) { showProblems(paramProblems()); return null; }
   const r = await ensureFull();
   if (!r) return null;
   // Colors only change the project settings, so a fresh project is written when they differ.
   const project = r.config && JSON.stringify(r.config.colors) === JSON.stringify(config.colors) ? r : await withBusy('Writing the 3MF', () => run('full', config));
   if (!project.ok) { showProblems(project.problems); return null; }
-  const name = 'Cable Buddy - ' + (partCounts().join(', ') || 'parts') + '.3mf';
-  return { project, name: name.length > 120 ? 'Cable Buddy.3mf' : name };
+  const name = titled('Cable Buddy') + ' - ' + (partCounts().join(', ') || 'parts') + '.3mf';
+  return { project, name: name.length > 120 ? titled('Cable Buddy') + '.3mf' : name };
 }
 
 async function save() {
@@ -769,7 +819,7 @@ async function bambuMissing(file, error) {
 
 // Every distinct part as its own STL, in print position, into a new folder (a ZIP in a browser).
 async function saveStls() {
-  if (paramProblems(config.params).length) { showProblems(paramProblems(config.params)); return; }
+  if (paramProblems().length) { showProblems(paramProblems()); return; }
   try {
     const cfg = config, k = key();
     const r = await withBusy('Building STL files', () => run('stl', cfg));
@@ -777,9 +827,9 @@ async function saveStls() {
     if (!r.ok) { showProblems(r.problems); return; }
     const files = r.files;
     if (!files.length) { dialog('Nothing to save', [p('Choose some parts to print first.')], [{ label: 'Close', kind: 'primary' }]); return; }
-    const folderName = 'Cable Buddy STLs - ' + (partCounts().join(', ') || 'parts');
+    const folderName = titled('Cable Buddy') + ' STLs - ' + (partCounts().join(', ') || 'parts');
     if (!desk) { downloadInBrowser(folderName + '.zip', zipSync(Object.fromEntries(files.map(f => [f.name, f.bytes]))), 'application/zip'); return; }
-    const res = await desk.saveFiles(files, folderName.length > 100 ? 'Cable Buddy STLs' : folderName, lastFolder);
+    const res = await desk.saveFiles(files, folderName.length > 100 ? titled('Cable Buddy') + ' STLs' : folderName, lastFolder);
     if (!res?.saved) return;
     lastFolder = res.parent; saveSettings();
     const list = document.createElement('ul'); list.className = 'plate-list';
@@ -913,7 +963,7 @@ async function loadSettings() {
   // Before the end pickers, the Assembled view had on/off chips for the module and the two loop caps.
   const old = s.shown && typeof s.shown === 'object' ? s.shown : {};
   assembly = normalizeAssembly(s.assembly && typeof s.assembly === 'object' ? s.assembly
-    : { main: old.module === false ? 'none' : 'module', tongue: old.capF === false ? 'none' : 'loopF', slot: old.capM === false ? 'none' : 'loopM' });
+    : { main: old.module === false ? 'none' : 'module', tongue: old.capF === false ? 'none' : 'loopF', slot: old.capM === false ? 'none' : 'loopM' }, config.design);
 }
 
 // ---------------------------------------------------------------- updates

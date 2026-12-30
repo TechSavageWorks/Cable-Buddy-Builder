@@ -5,7 +5,7 @@ const fs = require('node:fs');
 
 const ALLOWED = [
   /^app\/[A-Za-z0-9_\-/.]+\.(?:html|css|mjs|js|json|svg|png)$/,
-  /^parts\/(?:base|case|fonts|accessories)\/[A-Za-z0-9_\-]+\.(?:stl|ttf)$/,
+  /^parts\/(?:base|case|fonts|accessories|v3)\/[A-Za-z0-9_\-]+\.(?:stl|ttf)$/,
   /^assets\/icon\.png$/,
   /^node_modules\/manifold-3d\/manifold\.(?:js|wasm)$/,
   /^node_modules\/opentype\.js\/dist\/opentype\.mjs$/,

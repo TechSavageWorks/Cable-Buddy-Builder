@@ -21,9 +21,17 @@ export const ACCESSORIES = [
   { key: 'sfpShortM', group: 'fiber', name: 'SFP short M', file: 'sfp-short-m', help: 'A short SFP holder for the slot end.' },
   { key: 'sfpLong', group: 'fiber', name: 'SFP long module', file: 'sfp-long', help: 'A full-length module for SFP transceivers.' },
   { key: 'sfpLcLong', group: 'fiber', name: 'SFP and LC long module', file: 'sfp-lc-long', help: 'A full-length module with SFP and LC fiber slots.' },
+  { key: 'sfpFour', group: 'fiber', name: 'SFP 4-port adapter', file: 'sfp-four', design: 'v3', help: 'Holds four SFP transceivers and clicks into a chain at both ends.' },
   { key: 'hangerF', group: 'hangers', name: 'Hanger F', file: 'hanger-f', help: 'Hanger adapter for the tongue end.' },
   { key: 'hangerM', group: 'hangers', name: 'Hanger M', file: 'hanger-m', help: 'Hanger adapter for the slot end.' },
 ];
+
+// v3 only: what differs from the v2 part of the same name.
+const V3_HELP = { lc: 'Holds LC fiber connectors. In v3 it has a tongue and a slot, so it clicks into a chain like a module.' };
+export const accessoriesFor = design => ACCESSORIES.filter(a => !a.design || a.design === design)
+  .map(a => design === 'v3' && V3_HELP[a.key] ? { ...a, help: V3_HELP[a.key] } : a);
+// Where a finished part lives under parts/. Both designs use the same file names, in their own folders.
+export const partFolder = design => design === 'v3' ? 'v3' : 'accessories';
 
 export function normalizeAccessories(input = {}) {
   const out = {};

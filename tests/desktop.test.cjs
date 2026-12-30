@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
 
 test('the window can load the app, its engine and its parts, and nothing else', () => {
   for (const ok of ['app/index.html', 'app/app.mjs', 'app/engine/worker.mjs', 'app/engine/base/x1c-0.4-pla.json',
-    'parts/base/module-x12.stl', 'parts/accessories/hanger-m.stl', 'parts/fonts/RobotoCondensed-Bold.ttf',
+    'parts/base/module-x12.stl', 'parts/accessories/hanger-m.stl', 'parts/v3/module.stl', 'parts/v3/sfp-four.stl', 'parts/fonts/RobotoCondensed-Bold.ttf',
     'node_modules/manifold-3d/manifold.wasm', 'node_modules/three/build/three.module.js', 'assets/icon.png'])
     assert(resolveAppFile(root, 'app://cbb/' + ok), ok);
   for (const bad of ['app://cbb/package.json', 'app://cbb/app/main.cjs', 'app://cbb/app/preload.cjs', 'app://cbb/app/update-install.ps1',

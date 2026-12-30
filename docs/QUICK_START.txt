@@ -10,6 +10,9 @@ Cable Buddy Builder - quick start
    "Strip fit test".
 6. Choose your modules, strips, case and attachments, then click "Save 3MF".
 
+"Design" at the top picks v2 (the design on MakerWorld) or v3 (new, with stronger
+connectors). The two do not fit each other, so keep each chain to one design.
+
 Press F1 in the app for the full guide.
 Settings are kept in %APPDATA%\Cable Buddy Builder.
 Source, help and new versions: https://github.com/TechSavageWorks/Cable-Buddy-Builder

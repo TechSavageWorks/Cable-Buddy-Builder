@@ -98,6 +98,13 @@ export function clampParams(input = {}) {
   return out;
 }
 
+// The part designs. v3 has stronger connectors, print-either-way modules and spring finger number slides. Its module,
+// caps and attachments are finished shapes, so only these settings change a v3 part; the others keep their defaults.
+export const DESIGNS = ['v2', 'v3'];
+export const V3_PARAMS = ['StripGap', 'NumberHeight', 'StripEngrave'];
+export const usedBy = (key, design) => design !== 'v3' || V3_PARAMS.includes(key);
+export const paramsFor = (p, design) => design === 'v3' ? { ...DEFAULTS, ...Object.fromEntries(V3_PARAMS.map(k => [k, p[k]])) } : p;
+
 // Values the Fusion scripts compute from the user parameters.
 export function derive(p) {
   const d = { ...p };

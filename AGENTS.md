@@ -24,14 +24,15 @@ A Windows desktop app (Electron 44) that builds a print-ready Bambu Studio 3MF o
 ## Print design rules (from the Cable Buddy project)
 - Never fill the space under a module tongue: it is the path for the Velcro strap. One exception, by the owner's choice: loop end cap M closes its strap opening (`STRAP_FILL` in `geometry.mjs`).
 - No islands in any print orientation. Where a part needs support, model a thin snap-off support joined to the part (see `TongueSupportWall`).
-- Every module, cap and adapter uses the same connector, so any end fits any other.
+- Every module, cap and adapter uses the same connector, so any end fits any other of the same design. v2 (which also fits v1) and v3 have different connectors.
 - No magnets and no hinge hardware; the case hinge and clasps are printed.
 - `parts/case` holds only our own re-modeled case. Never add third-party case files to this repository.
 
 ## Layout
 - `app/` the Electron app: `main.cjs` (window, protocol, IPC, updater), `preload.cjs`, `app.mjs` (UI), `viewer.mjs` (three.js view, plates, thumbnails), `window-show.cjs` (when the window appears), `index.html`, `styles.css`, `update-*.cjs` and `update-install.ps1` (updater).
 - `app/engine/` the build engine, also usable from Node: `params.mjs` (settings, limits, checks), `build.mjs` (what to build), `geometry.mjs` and `mesh.mjs` (manifold-3d), `text.mjs` (numbers from the bundled font), `layout.mjs` (plates), `bambu.mjs` (3MF writer, flush volumes), `stl.mjs` (STL writer), `case.mjs` (hinge and lock counts, spare strip slots, lid hold-down ribs, lid text), `assembly.mjs` (what the Assembled view shows at each end, and where), `accessories.mjs`, `worker.mjs`, `base/x1c-0.4-pla.json` (project settings).
-- `parts/` STL inputs in print position (`base`, `case`, `accessories`) and the font with its license.
+- `app/engine/slide-v3.mjs` makes the v3 spring finger slides; `v3-parts.mjs` places the finished v3 parts in the Assembled view.
+- `parts/` STL inputs in print position (`base`, `case`, `accessories`, and `v3` for the finished v3 parts) and the font with its license.
 - `scripts/` layout check and its negative control, signing hook, update manifest, smoke test, `build-3mf.mjs` (CLI), `compare-reference.mjs`, `make-icon.py`, `make-splash.py` (writes `assets/splash.bmp`), `ship.sh` (merge a green PR, start the release).
 - `tests/` `node --test` suites: engine, desktop, updater.
 - `.github/workflows/` `ci.yml`, `release.yml`, `delete-merged-branches.yml` (shared).

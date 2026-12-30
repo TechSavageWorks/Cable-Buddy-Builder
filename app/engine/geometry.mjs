@@ -6,6 +6,7 @@
 import { derive, stripLock } from './params.mjs';
 import { readAsset, parseStl } from './mesh.mjs';
 import { labelOutline } from './text.mjs';
+import { V3, FINGER_HALF, slideBlank, slideNumbers, slideHalves } from './slide-v3.mjs';
 
 export const F = Object.freeze({
   CX: 214.83, PITCH: 18.25, BACK_Z: -14, MODULE_H: 17, Y0: -3, ZC: -4.55,
@@ -46,7 +47,7 @@ async function baseMesh(wasm, file) {
 }
 
 // Tracks every WASM object made during a build so one call frees them all.
-class Scope {
+export class Scope {
   constructor(wasm) { this.w = wasm; this.items = []; }
   keep(m) { this.items.push(m); return m; }
   free(except = []) { for (const m of this.items) if (!except.includes(m)) try { m.delete(); } catch { /* already freed */ } this.items = []; }
@@ -59,9 +60,9 @@ const ccw = poly => {
 };
 
 // Column-major Mat4 from rows R (proper rotation) and offset t.
-const mat4 = (R, t) => [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, t[0], t[1], t[2], 1];
+export const mat4 = (R, t) => [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, t[0], t[1], t[2], 1];
 
-function tools(S) {
+export function tools(S) {
   const { Manifold, CrossSection } = S.w;
   const k = m => S.keep(m);
   const section = contours => k(new CrossSection(contours));
@@ -237,6 +238,15 @@ function footChamfers(T, c, cx, half, yf, z0, h) {
   return T.union([T.prismXY(r, z0 - 1, h + 2), T.prismXY(l, z0 - 1, h + 2)]);
 }
 
+// Center a number on its own middle, turn it clockwise as seen from the face, then (a, b) = (-u, v): a mirror in 2D
+// so the 3D placement is a proper rotation. Upright numbers keep the shared baseline; turned ones center on their own ink.
+function turnedLabel(o, turn, height) {
+  const vs = o.contours.flat().map(p => p[1]);
+  const hh = turn ? (Math.min(...vs) + Math.max(...vs)) / 2 : height / 2;
+  const cw = ([u, v]) => turn === 90 ? [v, -u] : turn === 180 ? [-u, -v] : turn === 270 ? [-v, u] : [u, v];
+  return o.contours.map(c => c.map(([u, v]) => cw([u, v - hh])).map(([u, v]) => [-u, v]).reverse());
+}
+
 // The universal strip, built in the +Y pocket. It fits either side: in the -Y pocket it is turned over.
 // look.turn turns each number clockwise (0, 90, 180 or 270 degrees). look.flip makes a strip that reads
 // the right way from the other side: the numbers run the other way along it and are turned half round.
@@ -276,13 +286,7 @@ async function strip(T, d, labels, font, look = {}) {
       const tall = 2 * Math.min(F.ZC - z0, ztop - F.ZC) - 1.5;
       const o = labelOutline(font, text, side ? Math.min(d.NumberHeight, room) : d.NumberHeight, side ? tall : room);
       if (!o.contours.length) continue;
-      // Center each number on its own middle, turn it clockwise as seen from the face, then
-      // (a, b) = (-u, v): a mirror in 2D so the 3D placement below is a proper rotation.
-      // Upright numbers keep the shared baseline; turned ones center on their own ink.
-      const vs = o.contours.flat().map(p => p[1]);
-      const hh = turn ? (Math.min(...vs) + Math.max(...vs)) / 2 : d.NumberHeight / 2;
-      const cw = ([u, v]) => turn === 90 ? [v, -u] : turn === 180 ? [-u, -v] : turn === 270 ? [-v, u] : [u, v];
-      const contours = o.contours.map(c => c.map(([u, v]) => cw([u, v - hh])).map(([u, v]) => [-u, v]).reverse());
+      const contours = turnedLabel(o, turn, d.NumberHeight);
       const zBase = F.ZC;
       const place = (c0, c1) => T.k(T.k(T.section(contours).extrude(c1 - c0)).transform(mat4([[1, 0, 0], [0, 0, -1], [0, 1, 0]], [cx, yf + 0.3 - c0, zBase])));
       cutters.push(place(0, 0.3 + depth));     // from 0.3 mm outside the face to `depth` into it
@@ -295,6 +299,36 @@ async function strip(T, d, labels, font, look = {}) {
     }
   }
   return { body, numbers };
+}
+
+// ---------------------------------------------------------------- v3 number slides (slide-v3.mjs)
+// A v3 slide goes in with its finger at the port face in both pockets, so in the -Y pocket it is turned about z, where
+// a v2 strip is turned over about x. look.bottom letters it for that pocket: the numbers run the other way along it and
+// are turned half round, so the ports still pair up (2 under 1) and the bottom row reads as it does on v2.
+// Returned in the slide's own frame, which is also its print position: numbered face down on the bed.
+async function slideV3(T, d, labels, font, look = {}) {
+  const { front } = slideHalves(d.PocketLength, d.StripGap), body = slideBlank(T, d.PocketLength, d.StripGap);
+  const other = !!look.flip !== !!look.bottom, turn = ((look.turn || 0) + (other ? 180 : 0)) % 360, side = turn % 180 !== 0;
+  const out = [];
+  (labels || []).forEach((label, i) => {
+    const text = String(label ?? '').trim();
+    if (!text) return;
+    const x = (other ? 2.5 - i : i - 2.5) * F.PITCH, off = Math.abs(x);
+    // Clear of the next port's number, the sloped end and the spring finger's slits.
+    const room = Math.min(F.PITCH - 2.5, 2 * (front - off) - 1.0, 2 * (off - FINGER_HALF) - 0.8);
+    const tall = V3.floor - V3.topGap - 1.5;
+    const o = labelOutline(font, text, side ? Math.min(d.NumberHeight, room) : d.NumberHeight, side ? tall : room);
+    // Seen on the bed from above the face is mirrored, and y runs away from the port face: both signs of the outline change.
+    if (o.contours.length) out.push({ x, contours: turnedLabel(o, turn, d.NumberHeight).map(c => c.map(([a, b]) => [-a, -b])) });
+  });
+  return slideNumbers(T, body, out, d.StripEngrave);
+}
+
+// The fit test's short slides, with the gap beside the finger.
+export const FIT_V3 = Object.freeze({ length: 52, labelX: -13, labelHeight: 5, engrave: 0.6 });
+async function fitSlideV3(T, gap, font) {
+  const o = labelOutline(font, gap.toFixed(2), FIT_V3.labelHeight / ONE_FIT, 16);
+  return slideNumbers(T, slideBlank(T, FIT_V3.length, gap), [{ x: FIT_V3.labelX, contours: turnedLabel(o, 0, FIT_V3.labelHeight).map(c => c.map(([a, b]) => [-a, -b])) }], FIT_V3.engrave).body;
 }
 
 // ---------------------------------------------------------------- loop end caps (loop_batch.py, CableBuddy_LoopCaps.py)
@@ -401,6 +435,18 @@ export async function buildParts(wasm, font, params, request) {
     return { positions, indices: Uint32Array.from(mesh.triVerts), volume: m.volume() };
   };
   try {
+    // v3: the module, caps and fit block ship as finished files (build.mjs); only the slides are made here.
+    if (request.v3) {
+      for (const [key, s] of Object.entries(request.strips || {})) {
+        const r = await slideV3(T, d, s?.labels ?? null, font, { turn: s?.turn || 0, bottom: !!s?.bottom, flip: !!request.stripFlip });
+        out['strip:' + key] = { body: plain(r.body), numbers: r.numbers ? plain(r.numbers) : null };
+      }
+      if (request.fitTest) {
+        out.fitStrips = [];
+        for (const g of request.fitTest) out.fitStrips.push({ gap: g, ...plain(await fitSlideV3(T, g, font)) });
+      }
+      return out;
+    }
     if (request.module || request.moduleSupported) {
       const base = T.k(await baseMesh(wasm, 'module-x12.stl'));
       let mod = T.k(unnumberedModule(T, base).subtract(moduleCuts(T, d)));

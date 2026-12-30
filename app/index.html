@@ -32,19 +32,27 @@
     <section class="panel" id="panel" aria-label="Settings">
       <div class="card">
         <h2>What to print</h2>
+        <div class="row stack">
+          <span class="label">Design</span>
+          <div class="segmented" id="design" role="radiogroup" aria-label="Design">
+            <button type="button" role="radio" data-value="v2">v2</button>
+            <button type="button" role="radio" data-value="v3">v3</button>
+          </div>
+        </div>
+        <p class="hint" id="designNote"></p>
         <label class="check"><input type="checkbox" id="modulesOn"> Print modules</label>
         <div class="row">
           <label for="modCount">Modules <button type="button" class="tip" data-tip="One module holds 12 cables. The app numbers the strips across all of them. With Print modules unticked, this still sets how many strips to print, so you can print strips on their own.">?</button></label>
           <div class="stepper" data-for="modCount"><button type="button" data-step="-1" aria-label="Fewer">-</button><input id="modCount" type="number" min="1" max="24" step="1"><button type="button" data-step="1" aria-label="More">+</button></div>
         </div>
         <div class="row stack">
-          <span class="label">Module print side <button type="button" class="tip" data-tip="Port side down prints with no supports. Port side up gives the port face a smooth top finish and adds a thin snap-off support under the connector tongue.">?</button></span>
+          <span class="label">Module print side <button type="button" class="tip" id="printTip" data-tip="Port side down prints with no supports. Port side up gives the port face a smooth top finish and adds a thin snap-off support under the connector tongue.">?</button></span>
           <div class="segmented" id="modOrient" role="radiogroup">
             <button type="button" role="radio" data-value="portDown">Port side down</button>
             <button type="button" role="radio" data-value="portUp">Port side up</button>
           </div>
         </div>
-        <label class="check"><input type="checkbox" id="fitTest"> Strip fit test <button type="button" class="tip" data-tip="A short pocket block and four short strips with different end gaps. Print it first, then set the strip end gap to the strip that slides in best.">?</button></label>
+        <label class="check"><input type="checkbox" id="fitTest"> Strip fit test <button type="button" class="tip" id="fitTip" data-tip="A short pocket block and four short strips with different end gaps. Print it first, then set the strip end gap to the strip that slides in best.">?</button></label>
       </div>
 
       <div class="card">
@@ -162,7 +170,7 @@
 
       <details class="card" id="accCard" open>
         <summary><h2>Attachments</h2><span class="changed-count" id="accCount"></span></summary>
-        <p class="group-help">End caps, adapters and other parts for the ends of a module chain. They join v1 and v2 modules alike.</p>
+        <p class="group-help" id="accHelp">End caps, adapters and other parts for the ends of a module chain. They join v1 and v2 modules alike.</p>
         <div id="accList"></div>
         <div class="acc-actions">
           <button type="button" class="btn small" id="accAll">One of each</button>

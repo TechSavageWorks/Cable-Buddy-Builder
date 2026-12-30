@@ -5,13 +5,15 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { PARAMS, DEFAULTS, clampParams, problems, derive } from '../app/engine/params.mjs';
 import { build, DEFAULT_CONFIG, normalizeConfig, normalizeSavedConfig, stripPlan, fitGaps } from '../app/engine/build.mjs';
 import { flushVolume, columns } from '../app/engine/bambu.mjs';
-import { ACCESSORIES, normalizeAccessories } from '../app/engine/accessories.mjs';
+import { accessoriesFor, normalizeAccessories } from '../app/engine/accessories.mjs';
 import { readAsset, parseStl, isClosed, meshVolume, bounds } from '../app/engine/mesh.mjs';
 import { checkPlates, PRINTERS } from '../app/engine/layout.mjs';
 import { stlFiles } from '../app/engine/stl.mjs';
 import { caseFeatures, unitPositions, UNIVERSAL_RACK, stripSlots } from '../app/engine/case.mjs';
 import { loadManifold, F } from '../app/engine/geometry.mjs';
 
+// The v2 attachments; tests/v3.test.mjs covers the v3 ones.
+const ACCESSORIES = accessoriesFor('v2');
 const plain = m => ({ positions: Float64Array.from(m.vertProperties), indices: m.triVerts });
 
 test('every default is inside its range and gives no problems', () => {

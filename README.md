@@ -35,6 +35,7 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 </table>
 
 ### Choose what to print
+- **Design:** **v2** is the design on MakerWorld and the default. **v3** has stronger connectors, modules that print either way up with no supports, and number slides that click in with a spring finger. v3 parts and slides do not fit v1 or v2 modules, so keep each chain to one design. v3 is new and has not been test printed: print its fit test first, and do not leave a loaded v3 chain hanging from its loop end caps.
 - **Modules:** 1 to 24, printed port side down (no supports) or port side up. Untick **Print modules** to leave them out; the count still sets how many number strips print, so strips can be printed on their own.
 - **Number strips:** first number, an optional prefix such as `A`, four numbering orders named for the equipment that uses them (top odd and bottom even as on Cisco, Ubiquiti UniFi, HPE Aruba, Netgear and Juniper switches and vertical-numbered patch panels, top even and bottom odd as on MikroTik CRS326 switches, in order on each module, or the whole top row first as on standard 48-port patch panels), a separate turn for the top and bottom numbers (0, 90, 180 or 270 degrees), Flip strips for modules hung upside down, and a **Style** of 2 color, engraved or **Blank**. Blank prints both strips of every module with no numbers. **Extra blank strips** adds spares, and they print on their own too: untick **Print module strips** and set **Extra blank strips**.
 - **Loop end caps** (in **Attachments**, with the other end caps): F and M caps with a tab and a 16 mm hole for hanging a chain of modules. On cap M the tab also closes the strap opening below the cap's outer wall: the loop does the hanging.
@@ -42,9 +43,11 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 - **Spare strip slots** start at **3 universal slots**. Each holds two strips end to end and is 3.8 mm wide, enough for all three standard locks. **Auto** fits four 2.9 mm slots for Spring latch or three 3.8 mm slots for Key snap. A count from 1 to 4 sizes the slots to your current strips. Four Key snap slots widen the three-lane case from 118.2 to 121.8 mm. Use the same settings for both halves.
 - **Hold the parts down** adds ribs and pads inside the lid, leaving 0.5 mm above the parts. Removable lane dividers have notches to clear the ribs. Their spring fingers compress by 0.25 mm per side for grip.
 - **Lid text:** your own words on the lid (**Lid text**, one line), **Engraved**, **2 color** (an inlay in its own color, the Numbers color unless you set **Lid text** under **Colors**) or **None**, at any **Lid text size**. CABLE BUDDY at size 12 is the original lettering.
-- **Attachments:** the loop end caps, the original end caps and long end caps, link and extension adapters, the LC fiber adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once.
+- **Attachments:** the loop end caps, the original end caps and long end caps, link and extension adapters, the LC fiber adapter, SFP short and long modules, and the hanger adapters. **One of each** and **None** set them all at once. In v3 the LC fiber adapter clicks into a chain, there is a 4-port SFP adapter, and the SFP long module holds 12 modules instead of 10.
 
 ### Set the fit
+These settings are for v2. A v3 module is one finished shape, so v3 shows only **Strip end gap**, **Number height** and **Number depth**.
+
 - **Strip fit test:** a small block and test strips with their gap printed on them, with the center key and its snap. Print it first: it is much quicker than a module.
 - **Center key** controls the dovetails that keep the middle of the strip against the module. New projects use one key. Spring latch works with one or three keys.
 - **Strip lock** starts on **Spring latch**. A flexible beam in the center channel clicks into a notch on the key. **Key snap** uses a bump that clicks over a lip near the bottom of the pocket. **Dovetail key** holds the strip by the fit of the keys alone. Print a matching fit test, module and strips for the lock you choose. Saved settings keep their previous lock and colors.
@@ -68,6 +71,12 @@ For anyone printing Cable Buddy patch-panel labels on a Bambu Lab printer who wa
 <summary><b>Assembled view</b></summary>
 <br>
 <img src="docs/images/assembled.png" alt="A teal Cable Buddy module with orange loop end caps and yellow numbers on a blue strip in the assembled view" width="900">
+</details>
+
+<details>
+<summary><b>The v3 design</b></summary>
+<br>
+<img src="docs/images/design-v3.png" alt="Design set to v3: a teal module with rounded interlocking connectors, orange loop end caps and a blue number slide with its spring finger between 5 and 7" width="900">
 </details>
 
 <details>

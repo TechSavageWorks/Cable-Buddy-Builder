@@ -6,6 +6,7 @@
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { reuseHelper } = require('./reuse-signed.cjs');
 
 // Windows PowerShell 5.1 started from PowerShell 7 inherits PowerShell 7's PSModulePath, tries to load PowerShell 7's
 // Microsoft.PowerShell.Security and fails, so Get-AuthenticodeSignature is missing. Without PSModulePath it uses its own.
@@ -29,7 +30,10 @@ async function sign(config) {
     return;
   }
   for (const name of ['SIGN_ENDPOINT', 'SIGN_ACCOUNT', 'SIGN_PROFILE']) if (!process.env[name]) throw new Error(name + ' is not set');
-  execFileSync('sign', ['code', 'trusted-signing', file,
+  // electron-builder's own elevate.exe is the same file in every release: keep the signature it already has.
+  const reused = process.env.RESIGN !== '1' && reuseHelper(file);
+  if (reused) console.log('  reusing the signed ' + path.basename(file) + ' from the latest release');
+  else execFileSync('sign', ['code', 'trusted-signing', file,
     '--trusted-signing-endpoint', process.env.SIGN_ENDPOINT,
     '--trusted-signing-account', process.env.SIGN_ACCOUNT,
     '--trusted-signing-certificate-profile', process.env.SIGN_PROFILE,

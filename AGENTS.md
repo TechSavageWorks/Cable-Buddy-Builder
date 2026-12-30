@@ -15,6 +15,7 @@ A Windows desktop app (Electron 44) that builds a print-ready Bambu Studio 3MF o
 ## Rules
 - Never re-run checks that already passed on unchanged code. The release workflow reuses CI's result for the exact commit; record what was verified, at which commit, in DEVELOPMENT_HANDOFF.md.
 - Releases must be signed: `scripts/sign-windows.cjs` (called by electron-builder when `CBB_SIGN=1`) and the release workflow both refuse anything whose Authenticode status is not `Valid`. See [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+- Never sign again what is already signed (owner, 2026-12-30): unchanged files keep the signature from the latest release, and a release stops before signing when that fails (`scripts/reuse-signed.cjs`, docs/CODE_SIGNING.md).
 - The window loads only from `app://cbb/` through the allowlist in `app/app-protocol.cjs`, under a strict CSP (no inline script or style). A new file type or folder the page needs goes into that allowlist and its test.
 - The renderer has no Node access (`contextIsolation`, `sandbox`); desktop actions go through `app/preload.cjs` and IPC handlers that check the sender is the main window.
 - Settings are `%APPDATA%\Cable Buddy Builder\settings.json`, written via a temporary file and a rename. An older version must never overwrite settings with a newer `schema`.

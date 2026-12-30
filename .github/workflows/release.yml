@@ -8,6 +8,11 @@ on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch:
+    inputs:
+      resign:
+        description: Sign every file again, even those the latest release already has signed
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -90,7 +95,15 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      - name: Reuse what the latest release already has signed (stops before signing when that fails)
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESIGN: ${{ inputs.resign && '1' || '' }}
+        run: node scripts/reuse-signed.cjs
+
       - name: Sign the update install script that ships inside the app
+        if: steps.reuse.outputs.sign_script == 'true'
         shell: pwsh
         run: |
           $f = 'app/update-install.ps1'
@@ -109,7 +122,7 @@ jobs:
         shell: pwsh
         run: |
           $v = '${{ steps.ver.outputs.version }}'
-          $files = @("dist/Cable_Buddy_Builder_${v}_Windows_x64.exe", 'dist/win-unpacked/Cable Buddy Builder.exe')
+          $files = @("dist/Cable_Buddy_Builder_${v}_Windows_x64.exe", 'dist/win-unpacked/Cable Buddy Builder.exe', 'app/update-install.ps1')
           foreach ($f in $files) {
             if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f" }
             $sig = Get-AuthenticodeSignature -LiteralPath $f
